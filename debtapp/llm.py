@@ -36,11 +36,14 @@ def _format_stats(stats: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in stats.items())
 
 
-def build_trend_prompt(stats: dict[str, float | str]) -> str:
+TREND_ASK = "Say whether things look better or worse than in 2008."
+
+
+def build_trend_prompt(stats: dict[str, float | str], ask: str = TREND_ASK) -> str:
     """Prompt for a page summary from a dict of headline numbers."""
     return (
         "Summarize what these US household debt numbers say, in 3 to 4 sentences. "
-        "Say whether things look better or worse than in 2008.\n\n" + _format_stats(stats)
+        f"{ask}\n\n" + _format_stats(stats)
     )
 
 

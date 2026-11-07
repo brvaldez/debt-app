@@ -54,3 +54,18 @@ def test_q2_no_types_warns():
     at.multiselect[0].set_value([]).run()
     assert not at.exception
     assert len(at.warning) == 1
+
+
+def test_q3_renders():
+    at = run_page("views/what_drives.py")
+    assert len(at.metric) == 3
+    assert len(at.dataframe) >= 1
+    assert any("Correlation, not cause" in c.value for c in at.caption)
+
+
+def test_q3_no_predictors_warns():
+    at = run_page("views/what_drives.py")
+    at.multiselect[0].set_value([]).run()
+    assert not at.exception
+    assert len(at.warning) == 1
+    assert len(at.metric) == 0

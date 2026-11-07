@@ -80,6 +80,7 @@ def test_parse_cluster_names_fills_missing():
 
 def test_prompt_builders_include_numbers():
     assert "11.1" in llm.build_trend_prompt({"debt_service_now": 11.1})
+    assert "Explain the model" in llm.build_trend_prompt({}, ask="Explain the model.")
     profiles = pd.DataFrame({"creditcard_delinq": [13.6], "n_states": [15]}, index=[0])
     assert "13.6" in llm.build_cluster_prompt(profiles)
     assert "5000" in llm.build_personal_prompt({"credit_card": 5000})
