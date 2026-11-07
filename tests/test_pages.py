@@ -69,3 +69,16 @@ def test_q3_no_predictors_warns():
     assert not at.exception
     assert len(at.warning) == 1
     assert len(at.metric) == 0
+
+
+def test_q4_renders():
+    at = run_page("views/state_profiles.py")
+    assert len(at.dataframe[0].value) == 4  # profile table, default k=4
+    assert any("PR" in c.value for c in at.caption)  # dropped for missing data
+
+
+def test_q4_k_slider_changes_clusters():
+    at = run_page("views/state_profiles.py")
+    at.slider[0].set_value(2).run()
+    assert not at.exception
+    assert len(at.dataframe[0].value) == 2

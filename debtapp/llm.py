@@ -54,6 +54,8 @@ def build_cluster_prompt(profiles: pd.DataFrame) -> str:
     return (
         f"These are {k} clusters of US states by per-person debt ($) and % of balances "
         "90+ days delinquent. For each cluster give a 2 to 4 word name and one sentence. "
+        "A good name says where (use the region if the example states share one) and how "
+        "stretched people are (high or low delinquency), like 'Southern Card Strain'. "
         "Reply with exactly one line per cluster in the form "
         "'Cluster N: Name | sentence' and nothing else.\n\n" + table
     )
@@ -88,12 +90,16 @@ def generate(
     cache_key: str | None,
     client=None,
     model: str | None = None,
+    prefer_cache: bool = False,
 ) -> LLMResult:
     """Ask Groq; on success cache under cache_key. On any failure return the
     cached text if there is one, else FALLBACK_TEXT.
 
+    prefer_cache=True returns saved text without calling Groq when it exists.
     cache_key=None (personal data) never reads or writes disk.
     """
+    if prefer_cache and cache_key and _cache_path(cache_key).exists():
+        return LLMResult(json.loads(_cache_path(cache_key).read_text())["text"], "cache")
     try:
         if client is None:
             key = get_secret("GROQ_API_KEY")
