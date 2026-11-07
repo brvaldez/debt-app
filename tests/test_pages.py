@@ -1,0 +1,43 @@
+"""Smoke tests: every page renders offline without API keys."""
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from debtapp import data, llm
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    # No FRED or Groq calls from tests: pages must work from saved data.
+    monkeypatch.setattr(data, "get_secret", lambda name, default=None: default)
+    monkeypatch.setattr(llm, "get_secret", lambda name, default=None: default)
+    data.get_fred.clear()
+
+
+def run_page(path: str | None = None) -> AppTest:
+    at = AppTest.from_file("../app.py", default_timeout=60)
+    at.run()
+    if path:
+        at.switch_page(path)
+        at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_home_renders():
+    at = run_page()
+    assert len(at.metric) == 3
+    assert any("Not financial advice" in i.value for i in at.info)
+
+
+def test_q1_renders():
+    at = run_page("views/national_trends.py")
+    assert len(at.metric) == 4
+    assert any("saved data" in c.value for c in at.caption)
+
+
+def test_q1_late_start_reindexes():
+    at = run_page("views/national_trends.py")
+    at.select_slider[0].set_value((2015, 2026)).run()
+    assert not at.exception
+    assert any("Indexed to 2015Q1" in c.value for c in at.caption)

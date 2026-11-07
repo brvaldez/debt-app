@@ -1,0 +1,48 @@
+"""Descriptive statistics shared by the pages."""
+
+import pandas as pd
+
+
+def growth_table(df: pd.DataFrame, cols: list[str], start: str, end: str) -> pd.DataFrame:
+    """Value at start and end, % change and compound annual growth rate."""
+    s0, s1 = pd.Timestamp(start), pd.Timestamp(end)
+    years = (s1 - s0).days / 365.25
+    rows = {}
+    for c in cols:
+        v0 = df[c].loc[:s0].dropna().iloc[-1]
+        v1 = df[c].loc[:s1].dropna().iloc[-1]
+        rows[c] = {
+            "start_value": v0,
+            "end_value": v1,
+            "pct_change": 100 * (v1 / v0 - 1),
+            "cagr_pct": 100 * ((v1 / v0) ** (1 / years) - 1) if years > 0 else float("nan"),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def peak_and_now(s: pd.Series) -> dict:
+    """Historical peak, latest value, and latest as % of peak."""
+    s = s.dropna()
+    return {
+        "peak": s.max(),
+        "peak_date": s.idxmax(),
+        "now": s.iloc[-1],
+        "now_date": s.index[-1],
+        "pct_of_peak": 100 * s.iloc[-1] / s.max(),
+    }
+
+
+def index_to(df: pd.DataFrame, base_date: str) -> pd.DataFrame:
+    """Rescale each column so its value at base_date is 100."""
+    base = df.loc[:pd.Timestamp(base_date)].ffill().iloc[-1]
+    return 100 * df / base
+
+
+def describe_series(df: pd.DataFrame) -> pd.DataFrame:
+    """count, mean, std, min, median, max per column."""
+    d = df.describe().T.rename(columns={"50%": "median"})
+    return d[["count", "mean", "std", "min", "median", "max"]]
+
+
+def correlation_matrix(df: pd.DataFrame, cols: list[str], method: str = "pearson") -> pd.DataFrame:
+    return df[cols].corr(method=method)

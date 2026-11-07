@@ -1,0 +1,25 @@
+# Design system: Swiss minimal, navy + amber (see debtapp/theme.py).
+[theme]
+base = "light"
+primaryColor = "#1E40AF"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#EEF2F7"
+textColor = "#1E293B"
+linkColor = "#1E40AF"
+borderColor = "#D5DEEA"
+showWidgetBorder = true
+baseRadius = "6px"
+font = "Fira Sans:https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&display=swap, sans-serif"
+codeFont = "Fira Code:https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap, monospace"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+metricValueFontWeight = 600
+chartCategoricalColors = ["#1E40AF", "#D97706", "#0F766E", "#64748B", "#DC2626", "#7C3AED"]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+headless = true
