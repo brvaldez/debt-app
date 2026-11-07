@@ -82,3 +82,28 @@ def test_q4_k_slider_changes_clusters():
     at.slider[0].set_value(2).run()
     assert not at.exception
     assert len(at.dataframe[0].value) == 2
+
+
+def submit(at: AppTest, **values) -> AppTest:
+    for key, value in values.items():
+        at.number_input(key=key).set_value(value)
+    at.button(key="submit").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_personal_renders():
+    at = run_page("views/where_you_stand.py")
+    assert any("Not financial advice" in i.value for i in at.info)
+    at = submit(at)
+    assert len(at.metric) >= 3
+
+
+def test_personal_zero_income_message():
+    at = submit(run_page("views/where_you_stand.py"), income=0)
+    assert any("Enter an income above $0" in w.value for w in at.warning)
+
+
+def test_personal_low_payment_message():
+    at = submit(run_page("views/where_you_stand.py"), cc=5000, apr=21.2, payment=50)
+    assert any("never gets paid off" in w.value for w in at.warning)
