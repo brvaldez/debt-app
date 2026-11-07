@@ -49,14 +49,14 @@ def register_template() -> None:
     pio.templates.default = TEMPLATE_NAME
 
 
-def add_event_shading(fig: go.Figure, events: dict[str, tuple[str, str]] = EVENTS) -> go.Figure:
-    """Gray bands with labels for the Great Recession and COVID."""
+def add_event_shading(
+    fig: go.Figure, events: dict[str, tuple[str, str]] = EVENTS, labels: bool = True
+) -> go.Figure:
+    """Gray bands for the Great Recession and COVID, labeled unless labels=False."""
     for label, (start, end) in events.items():
-        fig.add_vrect(
-            x0=start, x1=end, fillcolor=COLORS["shade"], line_width=0, layer="below",
-            annotation_text=label, annotation_position="top left",
-            annotation_font={"size": 11, "color": COLORS["muted"]},
-        )
+        text = {"annotation_text": label, "annotation_position": "top left",
+                "annotation_font": {"size": 11, "color": COLORS["muted"]}} if labels else {}
+        fig.add_vrect(x0=start, x1=end, fillcolor=COLORS["shade"], line_width=0, layer="below", **text)
     return fig
 
 

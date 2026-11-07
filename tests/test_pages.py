@@ -41,3 +41,16 @@ def test_q1_late_start_reindexes():
     at.select_slider[0].set_value((2015, 2026)).run()
     assert not at.exception
     assert any("Indexed to 2015Q1" in c.value for c in at.caption)
+
+
+def test_q2_renders():
+    at = run_page("views/falling_behind.py")
+    assert len(at.metric) == 3
+    assert any("Why they disagree" in m.value for m in at.markdown)
+
+
+def test_q2_no_types_warns():
+    at = run_page("views/falling_behind.py")
+    at.multiselect[0].set_value([]).run()
+    assert not at.exception
+    assert len(at.warning) == 1
