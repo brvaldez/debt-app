@@ -71,7 +71,7 @@ def load_fred(
             cache_times.append(path.stat().st_mtime)
         series.append(s.rename(sid))
 
-    df = pd.concat(series, axis=1).sort_index()
+    df = pd.concat(series, axis=1, sort=True)
     if cache_times:
         as_of = datetime.fromtimestamp(max(cache_times)).strftime("%Y-%m-%d")
         return df, f"cache as of {as_of}"
