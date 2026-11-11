@@ -36,17 +36,6 @@ def _format_stats(stats: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in stats.items())
 
 
-TREND_ASK = "Say whether things look better or worse than in 2008."
-
-
-def build_trend_prompt(stats: dict[str, float | str], ask: str = TREND_ASK) -> str:
-    """Prompt for a page summary from a dict of headline numbers."""
-    return (
-        "Summarize what these US household debt numbers say, in 3 to 4 sentences. "
-        f"{ask}\n\n" + _format_stats(stats)
-    )
-
-
 def build_cluster_prompt(profiles: pd.DataFrame) -> str:
     """Prompt asking for a short name and one sentence per state cluster."""
     table = profiles.round(1).to_string()

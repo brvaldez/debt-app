@@ -109,7 +109,3 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
     st.caption(f"Silhouette runs from -1 to 1; higher means cleaner groups. It peaks at k={best} "
                f"({diag['silhouette'].max():.2f}). Scores this low mean states blend into each other, "
                "so treat the groups as tendencies, not hard categories. Features are standardized first.")
-
-with st.container(border=True):
-    st.markdown("#### :material/auto_awesome: What the groups mean")
-    ui.show_ai_text(named)

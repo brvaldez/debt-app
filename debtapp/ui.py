@@ -1,7 +1,5 @@
 """Streamlit building blocks shared by every page."""
 
-import json
-
 import pandas as pd
 import streamlit as st
 
@@ -44,29 +42,6 @@ def show_ai_text(result: llm.LLMResult) -> None:
             "cache": "Saved summary from an earlier run.",
             "unavailable": "Groq could not be reached."}[result.source]
     st.caption(note)
-
-
-def _cached_text(cache_key: str) -> str | None:
-    path = llm.LLM_CACHE_DIR / f"{cache_key}.json"
-    if path.exists():
-        return json.loads(path.read_text())["text"]
-    return None
-
-
-def ai_box(prompt: str, cache_key: str, button_label: str = "Summarize this page") -> None:
-    """AI summary panel: shows the saved summary, button asks Groq for a fresh one."""
-    with st.container(border=True):
-        st.markdown("#### :material/auto_awesome: AI summary")
-        state_key = f"ai_{cache_key}"
-        if st.button(button_label, key=f"btn_{cache_key}", icon=":material/refresh:"):
-            with st.spinner("Asking Groq..."):
-                st.session_state[state_key] = llm.generate(prompt, cache_key=cache_key)
-        if state_key in st.session_state:
-            show_ai_text(st.session_state[state_key])
-        elif saved := _cached_text(cache_key):
-            show_ai_text(llm.LLMResult(saved, "cache"))
-        else:
-            st.caption("Click the button for a plain-English summary of the numbers on this page.")
 
 
 def data_quality(df: pd.DataFrame, labels: dict[str, str] | None = None) -> None:

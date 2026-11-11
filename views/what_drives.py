@@ -6,7 +6,6 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from debtapp import data, ui
-from debtapp.llm import build_trend_prompt
 from debtapp.regression import fit_delinquency_model, standardized_coefs
 from debtapp.theme import COLORS, add_event_shading, add_source, style_series
 
@@ -112,15 +111,4 @@ st.caption(
     "(4 lags), which correct for each quarter looking a lot like the one before it."
 )
 
-ui.ai_box(
-    build_trend_prompt({
-        "model": f"OLS of {TARGETS[target]} on {', '.join(PREDICTORS[p] for p in predictors)}, lag {lag}",
-        "R squared": round(res.r2, 3),
-        "quarters": f"{res.n} ({ui.quarter_label(res.start)} to {ui.quarter_label(res.end)})",
-        **{f"coefficient on {PREDICTORS[p]}": f"{res.coef[p]:+.3f} (p={res.pvalues[p]:.3f})"
-           for p in predictors},
-        "caveat": "correlation, not causation",
-    }, ask="Explain in plain English what the model says drives delinquency."),
-    cache_key=f"q3_{target}_{lag}_{'-'.join(predictors)}",
-)
 ui.data_status(status)

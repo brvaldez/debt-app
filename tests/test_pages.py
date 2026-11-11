@@ -107,3 +107,15 @@ def test_personal_zero_income_message():
 def test_personal_low_payment_message():
     at = submit(run_page("views/where_you_stand.py"), cc=5000, apr=21.2, payment=50)
     assert any("never gets paid off" in w.value for w in at.warning)
+
+
+@pytest.mark.parametrize("path", [
+    "views/national_trends.py", "views/falling_behind.py",
+    "views/what_drives.py", "views/state_profiles.py",
+])
+def test_analysis_pages_have_no_ai_summary(path):
+    at = run_page(path)
+    text = " ".join(m.value for m in at.markdown)
+    assert "AI summary" not in text
+    assert "What the groups mean" not in text
+    assert not any(b.key and b.key.startswith("btn_") for b in at.button)

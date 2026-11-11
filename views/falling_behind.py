@@ -7,7 +7,6 @@ import streamlit as st
 from debtapp import data, ui
 from debtapp.analysis import correlation_matrix, peak_and_now
 from debtapp.cleaning import flag_outliers
-from debtapp.llm import build_trend_prompt
 from debtapp.theme import COLORS, add_event_shading, add_source, style_series
 
 TYPES = {
@@ -114,16 +113,4 @@ st.caption(f"Pearson correlation over {len(joined)} quarters ({ui.quarter_label(
 
 ui.data_quality(late[list(TYPES)], TYPES)
 
-ui.ai_box(
-    build_trend_prompt({
-        "NY Fed card balances 90+ days late now, %": round(ny["now"], 2),
-        "NY Fed measure peak": f"{ny['peak']:.2f}% in {ui.quarter_label(ny['peak_date'])}",
-        "bank card loans 30+ days late now, %": round(bank["now"], 2),
-        "bank measure peak": f"{bank['peak']:.2f}% in {ui.quarter_label(bank['peak_date'])}",
-        "all household debt 90+ days late now, %": round(all_late["now"], 2),
-        "student loans 90+ days late now, %": round(late["student_loan"].iloc[-1], 2),
-        "why the card measures differ": "banks charge off bad loans; the NY Fed keeps them in the total",
-    }),
-    cache_key="q2_delinquency",
-)
 ui.data_status(status)

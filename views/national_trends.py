@@ -6,7 +6,6 @@ import streamlit as st
 
 from debtapp import data, ui
 from debtapp.analysis import growth_table, index_to, peak_and_now
-from debtapp.llm import build_trend_prompt
 from debtapp.theme import COLORS, add_event_shading, add_source, style_series
 
 DEBT_TYPES = {
@@ -99,15 +98,4 @@ ui.data_quality(
     {"total": "Total debt ($T)", "credit_card": "Card debt ($T)", "REVOLSL": "Revolving credit ($M)"},
 )
 
-ui.ai_box(
-    build_trend_prompt({
-        "total household debt now, trillions $": round(total["now"], 2),
-        "total debt change since 2007Q4, %": round(growth.loc["total", "pct_change"], 1),
-        "credit card debt change since 2007Q4, %": round(growth.loc["credit_card", "pct_change"], 1),
-        "share of income spent on debt payments now, %": round(tds["now"], 1),
-        "share of income spent on debt payments at 2007Q4 peak, %": round(tds["peak"], 1),
-        "credit card interest rate now, %": round(card_rate["now"], 1),
-    }),
-    cache_key="q1_trends",
-)
 ui.data_status(status)
