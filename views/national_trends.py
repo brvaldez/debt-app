@@ -14,7 +14,7 @@ DEBT_TYPES = {
 }
 BASE = "2007-10-01"  # 2007Q4, the debt service ratio's all-time peak
 
-fred, status = data.get_fred()
+fred = data.get_fred()
 debt = data.get_national_debt()
 
 ui.page_header(
@@ -98,4 +98,4 @@ ui.data_quality(
     {"total": "Total debt ($T)", "credit_card": "Card debt ($T)", "REVOLSL": "Revolving credit ($M)"},
 )
 
-ui.data_status(status)
+ui.data_status(data.data_as_of())

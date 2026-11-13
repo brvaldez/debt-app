@@ -4,9 +4,11 @@ Run from anywhere:  python scripts/fetch_data.py
 Needs FRED_API_KEY in .streamlit/secrets.toml or the environment.
 """
 
+import json
 import os
 import sys
 import zipfile
+from datetime import date
 from pathlib import Path
 
 import requests
@@ -15,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)  # so Streamlit finds .streamlit/secrets.toml
 
-from debtapp.config import FRED_SERIES, PROCESSED_DIR, RAW_DIR, get_secret  # noqa: E402
+from debtapp.config import FETCH_INFO, FRED_SERIES, PROCESSED_DIR, RAW_DIR, get_secret  # noqa: E402
 from debtapp.fred import load_fred  # noqa: E402
 from debtapp.scf import trim_scf  # noqa: E402
 
@@ -68,8 +70,14 @@ def fetch_scf() -> None:
     print(f"  saved {out.relative_to(ROOT)}")
 
 
+def write_fetch_info() -> None:
+    """Record the download date; the app shows it in every page footer."""
+    FETCH_INFO.write_text(json.dumps({"downloaded": date.today().isoformat()}) + "\n")
+
+
 if __name__ == "__main__":
     fetch_fred()
     fetch_nyfed()
     fetch_scf()
+    write_fetch_info()
     print("Done.")

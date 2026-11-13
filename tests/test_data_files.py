@@ -40,11 +40,28 @@ def test_national_delinq_real_file():
 
 
 def test_loaders_return_data():
-    fred, status = data.get_fred(live=False)
-    assert status  # "live" or "cache as of ..."
+    fred = data.get_fred()
     assert fred.index.freqstr.startswith("QS")
     assert set(FRED_SERIES) <= set(fred.columns)
     assert "total" in data.get_national_debt().columns
     assert "cc" in data.get_national_delinq().columns
     assert len(data.get_state_panel()) > 1000
     assert len(data.get_scf()) == 21_800
+
+
+def test_get_fred_never_calls_the_api(monkeypatch):
+    import debtapp.fred as fred_mod
+
+    def boom(*a, **k):
+        raise AssertionError("FRED API called")
+
+    monkeypatch.setattr(fred_mod, "fetch_series", boom)
+    monkeypatch.setenv("FRED_API_KEY", "would-be-used")
+    data.get_fred.clear()
+    assert len(data.get_fred()) > 80
+
+
+def test_data_as_of_names_quarter_and_download_date():
+    text = data.data_as_of()
+    assert text.startswith("Data through 2026Q2")
+    assert "downloaded" in text

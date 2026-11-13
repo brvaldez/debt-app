@@ -9,7 +9,6 @@ from debtapp import data, llm
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     # No FRED or Groq calls from tests: pages must work from saved data.
-    monkeypatch.setattr(data, "get_secret", lambda name, default=None: default)
     monkeypatch.setattr(llm, "get_secret", lambda name, default=None: default)
     data.get_fred.clear()
 
@@ -28,12 +27,12 @@ def test_home_renders():
     at = run_page()
     assert len(at.metric) == 3
     assert any("Not financial advice" in i.value for i in at.info)
+    assert not any("Data sources" in h.value for h in at.subheader)
 
 
 def test_q1_renders():
     at = run_page("views/national_trends.py")
     assert len(at.metric) == 4
-    assert any("saved data" in c.value for c in at.caption)
 
 
 def test_q1_late_start_reindexes():
@@ -119,3 +118,12 @@ def test_analysis_pages_have_no_ai_summary(path):
     assert "AI summary" not in text
     assert "What the groups mean" not in text
     assert not any(b.key and b.key.startswith("btn_") for b in at.button)
+
+
+@pytest.mark.parametrize("path", [
+    None, "views/national_trends.py", "views/falling_behind.py", "views/what_drives.py",
+    "views/state_profiles.py", "views/where_you_stand.py",
+])
+def test_every_page_shows_data_as_of(path):
+    at = run_page(path)
+    assert any("Data through 2026Q2" in c.value for c in at.caption)

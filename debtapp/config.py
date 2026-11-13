@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 LLM_CACHE_DIR = ROOT / "data" / "llm_cache"
+# Written by scripts/fetch_data.py: {"downloaded": "YYYY-MM-DD"}.
+FETCH_INFO = RAW_DIR / "fetch_info.json"
 
 # FRED series used by the app, ID -> short label for charts.
 FRED_SERIES: dict[str, str] = {

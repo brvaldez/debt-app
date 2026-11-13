@@ -28,12 +28,9 @@ def kpi(col, label: str, value: str, context: str | None = None,
     )
 
 
-def data_status(status: str) -> None:
-    """Show whether FRED data is live or from the saved copy."""
-    if status == "live":
-        st.caption(":material/cloud_done: FRED data loaded live from the API.")
-    else:
-        st.caption(f":material/cloud_off: FRED unreachable, using saved data ({status}).")
+def data_status(as_of: str) -> None:
+    """Footer line saying how current the saved data is."""
+    st.caption(f":material/database: {as_of}. Refresh with `python scripts/fetch_data.py`.")
 
 
 def show_ai_text(result: llm.LLMResult) -> None:

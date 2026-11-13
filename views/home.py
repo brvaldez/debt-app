@@ -1,11 +1,11 @@
-"""Home: the story, how to use the app, data sources."""
+"""Home: the story and how to use the app."""
 
 import streamlit as st
 
 from debtapp import data, ui
 from debtapp.analysis import peak_and_now
 
-fred, status = data.get_fred()
+fred = data.get_fred()
 debt = data.get_national_debt()
 delinq = data.get_national_delinq()
 
@@ -58,15 +58,5 @@ with st.container(border=True):
     st.caption("Type in your own numbers and compare yourself with 4,360 surveyed US households.")
     st.page_link("views/where_you_stand.py", label="Try it", icon=":material/arrow_forward:")
 
-st.subheader("Data sources")
-st.markdown(
-    "| Source | What | Format |\n|---|---|---|\n"
-    "| [FRED API](https://fred.stlouisfed.org/docs/api/fred/), St. Louis Fed | Consumer credit, debt service ratios, "
-    "bank delinquency rates, card interest rate, unemployment, Fed funds rate | JSON API |\n"
-    "| [NY Fed Household Debt and Credit Report](https://www.newyorkfed.org/microeconomics/hhdc) | "
-    "Debt by type and 90+ day delinquency, national (quarterly) and by state (yearly) | XLSX |\n"
-    "| [Survey of Consumer Finances 2025](https://www.federalreserve.gov/econres/scfindex.htm), Fed Board | "
-    "Debt, income and late payments for 4,360 households | CSV |"
-)
-ui.data_status(status)
+ui.data_status(data.data_as_of())
 st.info(ui.DISCLAIMER, icon=":material/info:")

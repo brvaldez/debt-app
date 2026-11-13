@@ -1,10 +1,16 @@
-"""Cached loaders the Streamlit pages call. One place decides where data lives."""
+"""Cached loaders the Streamlit pages call. One place decides where data lives.
+
+Pages only read saved files. Downloading is scripts/fetch_data.py's job.
+"""
+
+import json
+from datetime import date
 
 import pandas as pd
 import streamlit as st
 
 from debtapp.cleaning import to_quarterly
-from debtapp.config import FRED_SERIES, PROCESSED_DIR, RAW_DIR, get_secret
+from debtapp.config import FETCH_INFO, FRED_SERIES, PROCESSED_DIR, RAW_DIR
 from debtapp.fred import load_fred
 from debtapp.nyfed import load_national_table, load_state_panel, load_state_us_total
 from debtapp.scf import load_scf
@@ -15,15 +21,14 @@ SCF_TRIM = PROCESSED_DIR / "scf2025_trim.csv"
 ONE_DAY = 86_400
 
 
-@st.cache_data(ttl=ONE_DAY, show_spinner="Loading FRED data...")
-def get_fred(live: bool = True) -> tuple[pd.DataFrame, str]:
-    """All FRED series, quarterly, plus a status line ('live' or 'cache as of ...').
+@st.cache_data(ttl=ONE_DAY)
+def get_fred() -> pd.DataFrame:
+    """All FRED series, quarterly, from the CSVs saved by scripts/fetch_data.py.
 
-    live=False skips the API and reads the saved CSVs (used by tests).
+    No API key is passed, so load_fred never touches the network here.
     """
-    key = get_secret("FRED_API_KEY") if live else None
-    df, status = load_fred(list(FRED_SERIES), key, RAW_DIR / "fred")
-    return to_quarterly(df), status
+    df, _ = load_fred(list(FRED_SERIES), None, RAW_DIR / "fred")
+    return to_quarterly(df)
 
 
 @st.cache_data(ttl=ONE_DAY)
@@ -54,3 +59,15 @@ def get_state_us_total() -> pd.DataFrame:
 def get_scf() -> pd.DataFrame:
     """Trimmed SCF 2025 extract, all implicates."""
     return load_scf(SCF_TRIM)
+
+
+def data_as_of() -> str:
+    """'Data through 2026Q2 · downloaded 2026-11-13' for the page footers."""
+    last = get_national_debt().index[-1]
+    quarter = f"{last.year}Q{(last.month - 1) // 3 + 1}"
+    try:
+        downloaded = json.loads(FETCH_INFO.read_text())["downloaded"]
+    except (OSError, ValueError, KeyError):
+        newest = max(p.stat().st_mtime for p in (RAW_DIR / "fred").glob("*.csv"))
+        downloaded = date.fromtimestamp(newest).isoformat()
+    return f"Data through {quarter} · downloaded {downloaded}"

@@ -14,7 +14,7 @@ TYPES = {
     "heloc": "Home equity", "other": "Other", "all": "All debt",
 }
 
-fred, status = data.get_fred()
+fred = data.get_fred()
 late = data.get_national_delinq()
 
 ui.page_header(
@@ -113,4 +113,4 @@ st.caption(f"Pearson correlation over {len(joined)} quarters ({ui.quarter_label(
 
 ui.data_quality(late[list(TYPES)], TYPES)
 
-ui.data_status(status)
+ui.data_status(data.data_as_of())

@@ -10,7 +10,7 @@ from debtapp.payoff import months_to_payoff
 from debtapp.scf import age_to_agecl, peer_percentiles, weighted_share
 from debtapp.theme import COLORS
 
-fred, status = data.get_fred()
+fred = data.get_fred()
 scf = data.get_scf()
 panel = data.get_state_panel()
 us = data.get_state_us_total()
@@ -24,6 +24,7 @@ ui.page_header(
     "Your turn",
     "Enter your numbers to see how you compare with 4,360 surveyed US households your age and with your state.",
 )
+ui.data_status(data.data_as_of())
 st.info(f"{ui.DISCLAIMER} Your numbers are sent to Groq only if you ask for the AI read, and are never saved.",
         icon=":material/info:")
 

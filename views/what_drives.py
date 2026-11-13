@@ -22,7 +22,7 @@ PREDICTORS = {
 }
 MIN_ROWS = 20
 
-fred, status = data.get_fred()
+fred = data.get_fred()
 late = data.get_national_delinq()
 df = fred.join(late["cc"].rename("NYFED_CC"), how="left")
 
@@ -111,4 +111,4 @@ st.caption(
     "(4 lags), which correct for each quarter looking a lot like the one before it."
 )
 
-ui.data_status(status)
+ui.data_status(data.data_as_of())
