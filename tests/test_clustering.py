@@ -58,3 +58,19 @@ def test_state_features_drops_incomplete():
     assert list(X.index) == ["AK"]
     assert list(X.columns) == CLUSTER_FEATURES
     assert X.attrs["dropped"] == ["PR"]
+
+
+def test_cluster_history_counts_top_group():
+    from debtapp import data
+    from debtapp.clustering import cluster_history
+    panel = data.get_state_panel()
+    hist = cluster_history(panel, k=4)
+    assert list(hist.columns) == sorted(panel.index.get_level_values("year").unique())
+    assert hist.loc["FL"].notna().sum() == 23
+    assert hist.loc["PR"].isna().sum() > 0  # PR is blank after 2016
+    # Group 0 is the highest card delinquency group in every year.
+    for year in (2009, 2025):
+        X = panel.xs(year, level="year")
+        top = X.loc[hist.index[hist[year] == 0], "creditcard_delinq"].mean()
+        rest = X.loc[hist.index[hist[year] > 0], "creditcard_delinq"].mean()
+        assert top > rest

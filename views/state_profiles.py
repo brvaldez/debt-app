@@ -7,7 +7,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from debtapp import data, llm, ui
-from debtapp.clustering import CLUSTER_FEATURES, cluster_states, k_diagnostics, state_features
+from debtapp.clustering import CLUSTER_FEATURES, cluster_history, cluster_states, k_diagnostics, state_features
 from debtapp.theme import COLORS
 
 LABELS = {
@@ -21,6 +21,12 @@ CLUSTER_COLORS = [COLORS[c] for c in ("risk", "accent", "primary", "teal", "slat
 panel = data.get_state_panel()
 us = data.get_state_us_total()
 
+
+@st.cache_data
+def history(k: int) -> pd.DataFrame:
+    return cluster_history(panel, k)
+
+
 ui.page_header(
     "Which states are stretched?",
     "Question 4 · State profiles",
@@ -29,7 +35,12 @@ ui.page_header(
 
 years = sorted(panel.index.get_level_values("year").unique())
 c1, c2 = st.columns([1, 2])
-year = c1.selectbox("Year", years[::-1], index=0)
+year = c1.selectbox(
+    "Data year (NY Fed state snapshot)", years[::-1], index=0,
+    help="Which year of NY Fed state data the groups are built from. Each year has, for every state, "
+         "debt per person and the % of balances 90+ days late for cards, auto, mortgages and student "
+         "loans. Pick 2009 to see the financial crisis, 2025 for today.",
+)
 k = c2.slider("Number of groups (k)", 2, 8, 4,
               help="K-Means needs k chosen up front. The chart below helps pick it.")
 
@@ -40,8 +51,9 @@ if X.attrs["dropped"]:
 labels, profiles = cluster_states(X, k)
 members = labels.groupby(labels).apply(lambda s: ", ".join(sorted(s.index)))
 prompt_table = profiles.assign(example_states=members.map(lambda m: ", ".join(m.split(", ")[:6])))
-named = llm.generate(llm.build_cluster_prompt(prompt_table), cache_key=f"q4_{year}_k{k}", prefer_cache=True)
-names = llm.parse_cluster_names(named.text, k)
+# Names are written ahead of time by scripts/name_clusters.py; the page never calls Groq.
+named = llm.load_cached(f"q4_{year}_k{k}")
+names = llm.parse_cluster_names(named.text if named else "", k)
 group = labels.map(lambda c: f"{c}. {names[c]}")
 order = [f"{c}. {names[c]}" for c in range(k)]
 
@@ -55,8 +67,8 @@ st.dataframe(
     | {c: st.column_config.NumberColumn(format="%.1f%%") for c in table if "% late" in c},
 )
 st.caption("Groups are ordered by card delinquency, highest first. "
-           + ("Names written by Groq from the averages above." if named.source != "unavailable"
-              else "Groq unavailable, so groups are numbered."))
+           + ("Names written by Groq (openai/gpt-oss-120b) from these averages." if named
+              else "No saved names for this year and k, so groups are numbered."))
 
 st.subheader(f"The map, {year}")
 map_df = X.assign(group=group, state=X.index)
@@ -81,6 +93,10 @@ with left:
     state = st.selectbox("State", sorted(X.index), index=sorted(X.index).index("FL"))
     row, us_row = X.loc[state], us.loc[year, CLUSTER_FEATURES]
     st.markdown(f"**{state}** is in group **{group[state]}**.")
+    past = history(k).loc[state].dropna()
+    top = int((past == 0).sum())
+    st.markdown(f"From {past.index.min()} to {past.index.max()}, {state} was in the highest-delinquency "
+                f"group in **{top} of {len(past)} years** (with {k} groups).")
     compare = pd.DataFrame({state: row, "US": us_row}).rename(index=LABELS)
     compare["vs. US"] = (100 * (compare[state] / compare["US"] - 1)).map("{:+.0f}%".format)
     st.dataframe(compare.round(1), width="stretch")
@@ -102,12 +118,21 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
                     line={"color": COLORS["primary"]})
     fig.add_scatter(x=diag["k"], y=diag["silhouette"], mode="lines+markers", row=1, col=2, showlegend=False,
                     line={"color": COLORS["accent"]})
-    fig.add_vline(x=k, line_dash="dot", line_color=COLORS["slate"])
+    best = int(diag.loc[diag["silhouette"].idxmax(), "k"])
+    fig.add_vline(x=k, line_dash="dot", line_color=COLORS["slate"],
+                  annotation_text=f"k used: {k}", annotation_position="top right")
+    fig.add_scatter(x=[best], y=[diag["silhouette"].max()], mode="markers+text", row=1, col=2,
+                    showlegend=False, text=[f"highest: k={best}"], textposition="bottom center",
+                    marker={"size": 13, "symbol": "circle-open", "color": COLORS["risk"], "line": {"width": 2}})
     fig.update_layout(height=320, hovermode="closest", margin={"t": 40})
     st.plotly_chart(fig, width="stretch")
-    best = int(diag.loc[diag["silhouette"].idxmax(), "k"])
-    st.caption(f"Silhouette runs from -1 to 1; higher means cleaner groups. It peaks at k={best} "
-               f"({diag['silhouette'].max():.2f}). Scores this low mean states blend into each other, "
-               "so treat the groups as tendencies, not hard categories. Features are standardized first.")
+    lo, hi = diag["silhouette"].min(), diag["silhouette"].max()
+    st.caption(
+        f"The dotted line is the k you picked, not a result. Silhouette runs from -1 to 1 (higher means "
+        f"cleaner groups); here every k scores between {lo:.2f} and {hi:.2f}, so no k is clearly best and "
+        f"states blend into each other. k={best} scores highest this year. The default of 4 is chosen for "
+        "meaning: in 2025, 3 groups split the country in half plus DC, while 4 separates the "
+        "high-delinquency South from the Midwest. Features are standardized first."
+    )
 
 ui.data_status(data.data_as_of())

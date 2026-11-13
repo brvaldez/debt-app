@@ -73,6 +73,14 @@ def _cache_path(cache_key: str):
     return LLM_CACHE_DIR / f"{cache_key}.json"
 
 
+def load_cached(cache_key: str) -> LLMResult | None:
+    """Saved text for cache_key, or None. Never calls Groq."""
+    path = _cache_path(cache_key)
+    if path.exists():
+        return LLMResult(json.loads(path.read_text())["text"], "cache")
+    return None
+
+
 def generate(
     prompt: str,
     *,

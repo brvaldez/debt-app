@@ -52,3 +52,18 @@ def cluster_states(X: pd.DataFrame, k: int = 4) -> tuple[pd.Series, pd.DataFrame
     profiles = X.groupby(labels).mean()
     profiles["n_states"] = labels.value_counts().sort_index()
     return labels, profiles
+
+
+def cluster_history(panel: pd.DataFrame, k: int) -> pd.DataFrame:
+    """Group label of every state in every year (states x years).
+
+    Because group 0 is always the highest card delinquency group, a column
+    means the same thing in every year. Blank where a state lacks data.
+    """
+    years = sorted(panel.index.get_level_values("year").unique())
+    states = sorted(panel.index.get_level_values("state").unique())
+    out = pd.DataFrame(index=states, columns=years, dtype=float)
+    for year in years:
+        labels, _ = cluster_states(state_features(panel, year), k)
+        out.loc[labels.index, year] = labels
+    return out

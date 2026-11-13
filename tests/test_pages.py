@@ -90,6 +90,17 @@ def test_q4_renders():
     assert any("PR" in c.value for c in at.caption)  # dropped for missing data
 
 
+def test_q4_reads_saved_names_without_calling_groq(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("Groq called from the States page")
+
+    monkeypatch.setattr(llm, "generate", boom)
+    at = run_page("views/state_profiles.py")
+    assert at.selectbox[0].label == "Data year (NY Fed state snapshot)"
+    assert at.selectbox[0].help
+    assert any("highest-delinquency group in" in m.value for m in at.markdown)
+
+
 def test_q4_k_slider_changes_clusters():
     at = run_page("views/state_profiles.py")
     at.slider[0].set_value(2).run()
