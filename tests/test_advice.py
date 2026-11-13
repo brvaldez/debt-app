@@ -15,7 +15,8 @@ SITUATION = {"age group": "under 35", "% of same-age peers with lower total debt
 
 
 class FakeClient:
-    def __init__(self, reply=None, error=None):
+    def __init__(self, reply=None, error=None, replies=None):
+        self.replies = list(replies) if replies else None
         self.reply, self.error, self.calls = reply, error, []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
@@ -23,7 +24,8 @@ class FakeClient:
         self.calls.append(kwargs)
         if self.error:
             raise self.error
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.reply))])
+        reply = self.replies.pop(0) if self.replies else self.reply
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
 
 
 @pytest.fixture
@@ -98,3 +100,16 @@ def test_template_one_bullet_per_warning():
     watch = template_plan(facts).split("### Watch out for")[1]
     assert watch.count("\n- ") == 2
     assert "never clears it" in watch
+
+
+def test_write_plan_retries_once_after_a_bad_draft(facts):
+    client = FakeClient(replies=["Pay $999,999 now.", template_plan(facts) + "\nGood luck."])
+    res = write_plan(facts, client=client)
+    assert res.source == "live"
+    assert len(client.calls) == 2
+
+
+def test_write_plan_gives_up_after_two_bad_drafts(facts):
+    client = FakeClient(reply="Pay $999,999 now.")
+    assert write_plan(facts, client=client).source == "template"
+    assert len(client.calls) == 2

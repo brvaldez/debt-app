@@ -158,10 +158,14 @@ _PLAN_KEYS = {
 }
 
 
+ATTEMPTS = 2  # one retry: a second draft usually passes when the first slips
+
+
 def write_plan(facts: dict[str, str], client=None) -> llm.LLMResult:
     """Groq's plan if every number checks out, else the template. Never cached."""
-    res = llm.generate(llm.build_plan_prompt(facts), cache_key=None, client=client,
-                       system=llm.PLAN_SYSTEM_PROMPT, max_tokens=4096)
-    if res.source == "live" and numbers_ok(res.text, facts) and "Not financial advice" in res.text:
-        return res
+    for _ in range(ATTEMPTS):
+        res = llm.generate(llm.build_plan_prompt(facts), cache_key=None, client=client,
+                           system=llm.PLAN_SYSTEM_PROMPT, max_tokens=4096)
+        if res.source == "live" and numbers_ok(res.text, facts) and "Not financial advice" in res.text:
+            return res
     return llm.LLMResult(template_plan(facts), "template")

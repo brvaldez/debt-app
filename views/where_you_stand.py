@@ -134,7 +134,8 @@ with st.container(border=True):
     if comp.plan.months is None:
         st.warning("At this budget your debts are never paid off. Raise the monthly amount.",
                    icon=":material/warning:")
-    st.markdown(result.text)
+    # Plan sections are '###' headings; shrink them so they sit under the panel title.
+    st.markdown(result.text.replace("### ", "##### "))
     st.caption(
         "Written by Groq (openai/gpt-oss-120b) from numbers computed in Python; every number in it was "
         "checked against them." if result.source == "live" else
