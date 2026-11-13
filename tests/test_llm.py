@@ -81,12 +81,10 @@ def test_parse_cluster_names_fills_missing():
 def test_prompt_builders_include_numbers():
     profiles = pd.DataFrame({"creditcard_delinq": [13.6], "n_states": [15]}, index=[0])
     assert "13.6" in llm.build_cluster_prompt(profiles)
-    assert "5000" in llm.build_personal_prompt({"credit_card": 5000})
 
 
-def test_prefer_cache_skips_call(cache_dir):
+
+def test_load_cached_reads_without_calling(cache_dir):
+    assert llm.load_cached("q4") is None
     (cache_dir / "q4.json").write_text(json.dumps({"text": "Cluster 0: Saved | x"}))
-    client = FakeClient()
-    res = generate("prompt", cache_key="q4", client=client, model="m", prefer_cache=True)
-    assert res.source == "cache"
-    assert client.calls == []
+    assert llm.load_cached("q4").text == "Cluster 0: Saved | x"

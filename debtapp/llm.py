@@ -68,15 +68,6 @@ def build_cluster_prompt(profiles: pd.DataFrame) -> str:
     )
 
 
-def build_personal_prompt(profile: dict) -> str:
-    """Prompt for the 'Where do you stand?' read on one person's numbers."""
-    return (
-        "A person entered their finances. Explain in plain English how they compare "
-        "with their peers and their state, what stands out, and what to look at first. "
-        "Be kind and specific.\n\n" + _format_stats(profile)
-    )
-
-
 def parse_cluster_names(text: str, k: int) -> dict[int, str]:
     """Pull 'Cluster N: Name | ...' lines; missing clusters get 'Cluster N'."""
     names = {i: f"Cluster {i}" for i in range(k)}
@@ -105,18 +96,14 @@ def generate(
     cache_key: str | None,
     client=None,
     model: str | None = None,
-    prefer_cache: bool = False,
     system: str = SYSTEM_PROMPT,
     max_tokens: int = 1024,
 ) -> LLMResult:
     """Ask Groq; on success cache under cache_key. On any failure return the
     cached text if there is one, else FALLBACK_TEXT.
 
-    prefer_cache=True returns saved text without calling Groq when it exists.
     cache_key=None (personal data) never reads or writes disk.
     """
-    if prefer_cache and cache_key and _cache_path(cache_key).exists():
-        return LLMResult(json.loads(_cache_path(cache_key).read_text())["text"], "cache")
     try:
         if client is None:
             key = get_secret("GROQ_API_KEY")

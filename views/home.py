@@ -55,7 +55,8 @@ for col, page, icon, title, text in [
 
 with st.container(border=True):
     st.markdown("**:material/person_search: Where do you stand?**")
-    st.caption("Type in your own numbers and compare yourself with 4,360 surveyed US households.")
+    st.caption("List your debts and monthly budget: get a payoff plan and see how you compare with "
+               "4,360 surveyed US households.")
     st.page_link("views/where_you_stand.py", label="Try it", icon=":material/arrow_forward:")
 
 ui.data_status(data.data_as_of())

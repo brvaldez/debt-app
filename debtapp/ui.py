@@ -3,7 +3,6 @@
 import pandas as pd
 import streamlit as st
 
-from debtapp import llm
 from debtapp.cleaning import flag_outliers, missing_report
 from debtapp.analysis import describe_series
 
@@ -31,14 +30,6 @@ def kpi(col, label: str, value: str, context: str | None = None,
 def data_status(as_of: str) -> None:
     """Footer line saying how current the saved data is."""
     st.caption(f":material/database: {as_of}. Refresh with `python scripts/fetch_data.py`.")
-
-
-def show_ai_text(result: llm.LLMResult) -> None:
-    st.markdown(result.text)
-    note = {"live": "Generated just now by Groq (openai/gpt-oss-120b).",
-            "cache": "Saved summary from an earlier run.",
-            "unavailable": "Groq could not be reached."}[result.source]
-    st.caption(note)
 
 
 def data_quality(df: pd.DataFrame, labels: dict[str, str] | None = None) -> None:

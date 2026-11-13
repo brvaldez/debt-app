@@ -116,21 +116,33 @@ def submit(at: AppTest, **values) -> AppTest:
     return at
 
 
-def test_personal_renders():
+def test_personal_renders_form_only_until_submit():
     at = run_page("views/where_you_stand.py")
     assert any("Not financial advice" in i.value for i in at.info)
-    at = submit(at)
-    assert len(at.metric) >= 3
+    assert any("sends your numbers" in i.value for i in at.info)
+    assert not any("Your payoff plan" in m.value for m in at.markdown)
+
+
+def test_personal_one_press_builds_whole_plan():
+    at = submit(run_page("views/where_you_stand.py"))
+    text = " ".join(m.value for m in at.markdown)
+    assert "Your payoff plan" in text
+    for heading in ("### Your situation", "### The plan", "### This month", "### Three ways to pay"):
+        assert heading in text
+    # Tests run without a Groq key, so the checked template is shown.
+    assert any("template" in c.value for c in at.caption)
+
+
+def test_personal_budget_below_minimums_errors():
+    at = submit(run_page("views/where_you_stand.py"), budget=100)
+    assert any("below the sum of your minimum payments" in e.value for e in at.error)
+    assert not any("Your payoff plan" in m.value for m in at.markdown)
 
 
 def test_personal_zero_income_message():
     at = submit(run_page("views/where_you_stand.py"), income=0)
     assert any("Enter an income above $0" in w.value for w in at.warning)
-
-
-def test_personal_low_payment_message():
-    at = submit(run_page("views/where_you_stand.py"), cc=5000, apr=21.2, payment=50)
-    assert any("never gets paid off" in w.value for w in at.warning)
+    assert any("Your payoff plan" in m.value for m in at.markdown)
 
 
 @pytest.mark.parametrize("path", [
