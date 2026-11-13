@@ -38,3 +38,29 @@ def test_describe_and_correlation(two_years):
     df = two_years.assign(y=two_years["x"] * 2)
     assert list(describe_series(df).columns) == ["count", "mean", "std", "min", "median", "max"]
     assert correlation_matrix(df, ["x", "y"]).loc["x", "y"] == pytest.approx(1.0)
+
+
+def test_to_real_uses_latest_prices():
+    from debtapp.analysis import to_real
+    idx = pd.date_range("2020-01-01", periods=3, freq="QS")
+    debt = pd.DataFrame({"total": [10.0, 11.0, 12.0]}, index=idx)
+    cpi = pd.Series([100.0, 110.0, 120.0, 130.0], index=pd.date_range("2020-01-01", periods=4, freq="QS"))
+    real = to_real(debt, cpi)
+    # Prices are taken at the debt's last quarter (120), not CPI's last (130).
+    assert real["total"].tolist() == pytest.approx([12.0, 12.0, 12.0])
+
+
+def test_debt_to_income_units():
+    from debtapp.analysis import debt_to_income
+    idx = pd.date_range("2020-01-01", periods=2, freq="QS")
+    debt_trillions = pd.Series([18.0, 20.0], index=idx)
+    income_billions = pd.Series([20_000.0, 25_000.0], index=idx)
+    assert debt_to_income(debt_trillions, income_billions).tolist() == pytest.approx([0.9, 0.8])
+
+
+def test_real_debt_below_2008_on_saved_data():
+    from debtapp import data
+    from debtapp.analysis import to_real
+    debt, fred = data.get_national_debt(), data.get_fred()
+    real = to_real(debt[["total"]], fred["CPIAUCSL"])["total"]
+    assert real.iloc[-1] < real.loc["2008-07-01"]

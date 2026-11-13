@@ -46,3 +46,14 @@ def describe_series(df: pd.DataFrame) -> pd.DataFrame:
 
 def correlation_matrix(df: pd.DataFrame, cols: list[str], method: str = "pearson") -> pd.DataFrame:
     return df[cols].corr(method=method)
+
+
+def to_real(df: pd.DataFrame, cpi: pd.Series) -> pd.DataFrame:
+    """Restate dollar columns in prices of df's latest quarter."""
+    cpi = cpi.reindex(df.index).ffill()
+    return df.mul(cpi.iloc[-1] / cpi, axis=0)
+
+
+def debt_to_income(debt_trillions: pd.Series, income_billions: pd.Series) -> pd.Series:
+    """Total debt divided by a year of disposable income (DSPI is an annual rate)."""
+    return (1000 * debt_trillions / income_billions.reindex(debt_trillions.index)).rename("debt_to_income")

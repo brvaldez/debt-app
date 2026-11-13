@@ -22,6 +22,9 @@ FRED_SERIES: dict[str, str] = {
     "TERMCBCCALLNS": "Credit card interest rate (%)",
     "UNRATE": "Unemployment rate (%)",
     "FEDFUNDS": "Fed funds rate (%)",
+    "CPIAUCSL": "Consumer price index (1982-84 = 100)",
+    "DSPI": "Disposable personal income ($B, annual rate)",
+    "POPTHM": "Population (thousands)",
 }
 
 # Periods shaded on time-series charts.

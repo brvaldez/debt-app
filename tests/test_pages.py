@@ -35,6 +35,20 @@ def test_q1_renders():
     assert len(at.metric) == 4
 
 
+def test_q1_todays_dollars_flips_growth():
+    at = run_page("views/national_trends.py")
+    assert at.metric[0].delta.startswith("+")
+    at.segmented_control(key="dollars").set_value("Today's dollars").run()
+    assert not at.exception
+    assert at.metric[0].delta.startswith("-")  # real debt is below 2007Q4
+    assert "today's $" in at.metric[0].label
+
+
+def test_q1_shows_debt_to_income():
+    at = run_page("views/national_trends.py")
+    assert any("of a year's disposable income" in c.value for c in at.caption)
+
+
 def test_q1_late_start_reindexes():
     at = run_page("views/national_trends.py")
     at.select_slider[0].set_value((2015, 2026)).run()

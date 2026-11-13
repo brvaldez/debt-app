@@ -15,4 +15,5 @@ def test_fred_series_ids():
     assert set(FRED_SERIES) == {
         "REVOLSL", "TOTALSL", "TDSP", "CDSP", "DRCCLACBS",
         "DRCLACBS", "DRSFRMACBS", "TERMCBCCALLNS", "UNRATE", "FEDFUNDS",
+        "CPIAUCSL", "DSPI", "POPTHM",
     }
