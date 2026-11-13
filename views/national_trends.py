@@ -69,7 +69,7 @@ base = max(pd.Timestamp(BASE), both.index[0])
 indexed = index_to(both, str(base.date()))
 fig = go.Figure()
 for col, name in [("total", f"Total debt{unit or ' ($)'}"), ("credit_card", f"Credit card debt{unit or ' ($)'}"),
-                  ("debt_to_income", "Debt / disposable income"), ("TDSP", "Income spent on debt payments")]:
+                  ("debt_to_income", "Debt / income"), ("TDSP", "Payments / income")]:
     fig.add_scatter(x=indexed.index, y=indexed[col], name=name, mode="lines")
 style_series(fig)
 fig.add_hline(y=100, line_color=COLORS["grid"], line_width=1)
@@ -78,8 +78,9 @@ add_source(fig, "NY Fed Household Debt and Credit Report; FRED (TDSP, DSPI" + ("
 fig.update_layout(height=420, yaxis_title="Index (2007Q4 = 100)")
 st.plotly_chart(fig, width="stretch")
 dti_then, dti_now = dti.loc[:BASE].iloc[-1], dti.dropna().iloc[-1]
+chg = growth.loc["total", "pct_change"]
 st.caption(
-    f"Since late 2007, debt grew {growth.loc['total', 'pct_change']:+.0f}%"
+    f"Since late 2007, debt {'grew' if chg >= 0 else 'fell'} {abs(chg):.0f}%"
     + (" after inflation" if real else " in dollars of the day")
     + f". Measured against income it shrank: debt equalled {100 * dti_then:.0f}% of a year's disposable income "
     f"in 2007Q4 and {100 * dti_now:.0f}% now, and payments fell from {tds['peak']:.1f}% to {tds['now']:.1f}% of income."

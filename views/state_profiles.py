@@ -108,7 +108,8 @@ with right:
                            marker_color=[CLUSTER_COLORS[labels[s]] for s in top.index]))
     fig.add_vline(x=us.loc[year, "creditcard_delinq"], line_dash="dash", line_color=COLORS["slate"],
                   annotation_text="US", annotation_position="top")
-    fig.update_layout(height=380, hovermode="closest", xaxis_title="% of card balances 90+ days late")
+    fig.update_layout(height=380, hovermode="closest", xaxis_title="% of card balances 90+ days late",
+                      xaxis_range=[0, top.max() * 1.15])  # room for the value labels
     st.plotly_chart(fig, width="stretch")
 
 with st.expander(":material/tune: How many groups? Elbow and silhouette"):
