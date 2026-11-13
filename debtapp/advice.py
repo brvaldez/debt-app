@@ -1,0 +1,167 @@
+"""Turn a computed payoff comparison into the plan text.
+
+plan.py does the math. This module formats the results as facts, asks
+Groq to write the plan from them, and checks that every number in the
+reply was one of ours. Anything else, or Groq being down, falls back to
+a fixed template built from the same facts.
+"""
+
+import re
+
+from debtapp import llm
+from debtapp.plan import Comparison, PayoffResult
+
+METHODS = {
+    "avalanche": "avalanche method (extra money to the highest interest rate first)",
+    "snowball": "snowball method (extra money to the smallest balance first)",
+}
+SMALL_COUNTS = set(range(13))  # "the 2 cards", "3 debts": fine without being a fact
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def fmt_money(x: float) -> str:
+    return f"${x:,.0f}"
+
+
+def fmt_months(m: int | None) -> str:
+    if m is None:
+        return "never"
+    years, months = divmod(m, 12)
+    parts = []
+    if years:
+        parts.append(f"{years} year" + ("s" if years > 1 else ""))
+    if months or not years:
+        parts.append(f"{months} month" + ("s" if months != 1 else ""))
+    return " ".join(parts)
+
+
+def _interest(r: PayoffResult) -> str:
+    return fmt_money(r.total_interest) if r.months is not None else "never paid off"
+
+
+def plan_facts(comp: Comparison, budget: float, situation: dict[str, str]) -> dict[str, str]:
+    """Every number the plan text may use, already formatted."""
+    plan, plus, mins = comp.plan, comp.plus_100, comp.minimums
+    other = comp.snowball if comp.best == "avalanche" else comp.avalanche
+    debts = {d.name: d.balance for d in comp.debts}
+    rates = {d.name: d.apr for d in comp.debts}
+    total_min = sum(d.minimum for d in comp.debts)
+
+    facts = dict(situation)
+    facts["total debt"] = fmt_money(sum(debts.values()))
+    facts["number of debts"] = str(len(debts))
+    facts["monthly budget for debt"] = fmt_money(budget)
+    facts["sum of minimum payments"] = fmt_money(total_min)
+    facts["recommended method"] = METHODS[comp.best]
+    facts["pay in this order"] = "; ".join(
+        f"{n} ({rates[n]:g}% rate, gone after {fmt_months(plan.payoff_month[n])})" for n in _order(plan, debts))
+    facts["this month"] = "; ".join(f"{n} {fmt_money(p)}" for n, p in plan.first_month.items())
+    facts["minimums only: debt-free in"] = fmt_months(mins.months)
+    facts["minimums only: total interest"] = _interest(mins)
+    facts["your plan: debt-free in"] = fmt_months(plan.months)
+    facts["your plan: total interest"] = _interest(plan)
+    facts["with $100 more: monthly budget"] = fmt_money(budget + 100)
+    facts["with $100 more: debt-free in"] = fmt_months(plus.months)
+    facts["with $100 more: total interest"] = _interest(plus)
+    if plan.months is not None and plus.months is not None:
+        facts["$100 more a month: time saved"] = fmt_months(plan.months - plus.months)
+        facts["$100 more a month: interest saved"] = fmt_money(plan.total_interest - plus.total_interest)
+    if mins.months is not None and plan.months is not None:
+        facts["your plan vs minimums only: interest saved"] = fmt_money(mins.total_interest - plan.total_interest)
+    else:
+        facts["your plan vs minimums only"] = "paying only the minimums never clears the debt"
+    if other.months is not None and plan.months is not None:
+        gap = other.total_interest - plan.total_interest
+        other_name = "snowball" if comp.best == "avalanche" else "avalanche"
+        facts["other method"] = (f"the {other_name} method would cost {fmt_money(gap)} more in interest"
+                                 if gap >= 1 else "both methods cost about the same")
+    facts["watch out for"] = "; ".join(_warnings(comp, debts, rates)) or "nothing unusual"
+    return facts
+
+
+def _order(plan: PayoffResult, debts: dict[str, float]) -> list[str]:
+    return plan.order + [n for n in debts if n not in plan.order]
+
+
+def _warnings(comp: Comparison, debts: dict[str, float], rates: dict[str, float]) -> list[str]:
+    out = []
+    mins = {d.name: d.minimum for d in comp.debts}
+    for name, bal in debts.items():
+        if bal > 0 and mins[name] <= bal * rates[name] / 1200:
+            out.append(f"the {name} minimum ({fmt_money(mins[name])}) does not cover its monthly interest, "
+                       "so paying only the minimum never clears it")
+    top = max(debts, key=lambda n: rates[n])
+    if rates[top] >= 20:
+        out.append(f"{top} charges {rates[top]:g}%, so avoid adding new charges to it while you pay it down")
+    if comp.plan.months is None:
+        out.append("at this budget the debt is never paid off, so the budget must grow")
+    return out
+
+
+def numbers_ok(text: str, facts: dict[str, str]) -> bool:
+    """True when every number in text is one we supplied (or a small count)."""
+    allowed = set(SMALL_COUNTS)
+    for item in list(facts) + list(facts.values()):
+        allowed |= {_num(t) for t in NUMBER.findall(item)}
+    return all(_num(t) in allowed for t in NUMBER.findall(text))
+
+
+def _num(token: str) -> float:
+    return round(float(token.rstrip(",").replace(",", "")), 2)
+
+
+def template_plan(facts: dict[str, str]) -> str:
+    """The same plan without Groq: fixed wording, the same facts."""
+    situation = [k for k in facts if k not in _PLAN_KEYS]
+    lines = ["### Your situation"]
+    lines += [f"- **{k[0].upper() + k[1:]}:** {facts[k]}" for k in situation]
+    lines += [f"- **Total debt:** {facts['total debt']} across {facts['number of debts']} debts. "
+              f"You can put {facts['monthly budget for debt']} a month toward it; the minimums add up to "
+              f"{facts['sum of minimum payments']}.", ""]
+    lines += ["### The plan", f"Use the {facts['recommended method']}. Pay in this order: {facts['pay in this order']}."]
+    if "other method" in facts:
+        lines.append(f"For comparison, {facts['other method']}.")
+    lines += ["", "### This month", facts["this month"] + ".", ""]
+    lines += [
+        "### Three ways to pay",
+        "| Scenario | Debt-free in | Total interest |",
+        "|---|---|---|",
+        f"| Minimums only | {facts['minimums only: debt-free in']} | {facts['minimums only: total interest']} |",
+        f"| Your plan ({facts['monthly budget for debt']}/month) | {facts['your plan: debt-free in']} | "
+        f"{facts['your plan: total interest']} |",
+        f"| $100 more ({facts['with $100 more: monthly budget']}/month) | {facts['with $100 more: debt-free in']} | "
+        f"{facts['with $100 more: total interest']} |",
+        "",
+    ]
+    if "your plan vs minimums only: interest saved" in facts:
+        lines.append(f"Compared with paying only the minimums, your plan saves "
+                     f"{facts['your plan vs minimums only: interest saved']} in interest.")
+    else:
+        lines.append(f"Careful: {facts['your plan vs minimums only']}.")
+    if "$100 more a month: time saved" in facts:
+        lines.append(f"Just $100 more a month: debt-free {facts['$100 more a month: time saved']} sooner and "
+                     f"{facts['$100 more a month: interest saved']} less interest.")
+        lines.append("")
+    lines += ["### Watch out for"]
+    lines += [f"- {w[0].upper() + w[1:]}." for w in facts["watch out for"].split("; ")]
+    lines += ["", "Not financial advice."]
+    return "\n".join(lines)
+
+
+_PLAN_KEYS = {
+    "total debt", "number of debts", "monthly budget for debt", "sum of minimum payments", "recommended method",
+    "pay in this order", "this month", "minimums only: debt-free in", "minimums only: total interest",
+    "your plan: debt-free in", "your plan: total interest", "with $100 more: monthly budget",
+    "with $100 more: debt-free in", "with $100 more: total interest", "$100 more a month: time saved",
+    "$100 more a month: interest saved", "your plan vs minimums only: interest saved",
+    "your plan vs minimums only", "other method", "watch out for",
+}
+
+
+def write_plan(facts: dict[str, str], client=None) -> llm.LLMResult:
+    """Groq's plan if every number checks out, else the template. Never cached."""
+    res = llm.generate(llm.build_plan_prompt(facts), cache_key=None, client=client,
+                       system=llm.PLAN_SYSTEM_PROMPT, max_tokens=4096)
+    if res.source == "live" and numbers_ok(res.text, facts) and "Not financial advice" in res.text:
+        return res
+    return llm.LLMResult(template_plan(facts), "template")

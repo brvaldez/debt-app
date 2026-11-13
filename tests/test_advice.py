@@ -1,0 +1,100 @@
+from types import SimpleNamespace
+
+import pytest
+
+from debtapp import llm
+from debtapp.advice import fmt_months, numbers_ok, plan_facts, template_plan, write_plan
+from debtapp.plan import Debt, compare
+
+DEBTS = [
+    Debt("Store card", "Credit card", 1500, 29.9, 45),
+    Debt("Visa", "Credit card", 6000, 22.0, 150),
+    Debt("Car", "Auto loan", 14000, 7.5, 320),
+]
+SITUATION = {"age group": "under 35", "% of same-age peers with lower total debt": "62%"}
+
+
+class FakeClient:
+    def __init__(self, reply=None, error=None):
+        self.reply, self.error, self.calls = reply, error, []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.reply))])
+
+
+@pytest.fixture
+def facts():
+    return plan_facts(compare(DEBTS, budget=800), budget=800, situation=SITUATION)
+
+
+def test_fmt_months():
+    assert fmt_months(None) == "never"
+    assert fmt_months(1) == "1 month"
+    assert fmt_months(12) == "1 year"
+    assert fmt_months(51) == "4 years 3 months"
+
+
+def test_facts_hold_every_section(facts):
+    keys = " ".join(facts)
+    for part in ("pay in this order", "this month", "minimums only", "your plan", "$100 more", "watch"):
+        assert part in keys.lower()
+    assert facts["% of same-age peers with lower total debt"] == "62%"
+
+
+def test_numbers_ok_accepts_only_supplied_numbers(facts):
+    plan = facts["your plan: debt-free in"]
+    assert numbers_ok(f"You will be debt-free in {plan}. Not financial advice.", facts)
+    assert not numbers_ok("You will save $1,234,567 by paying more.", facts)
+    assert numbers_ok("Your first card is the 1 to clear.", facts)  # small counts are fine
+
+
+def test_template_has_sections_and_passes_check(facts):
+    text = template_plan(facts)
+    for heading in ("Your situation", "The plan", "This month", "Three ways to pay", "Watch out for"):
+        assert heading in text
+    assert "Not financial advice." in text
+    assert numbers_ok(text, facts)
+
+
+def test_write_plan_live_when_numbers_check(facts):
+    good = template_plan(facts).replace("The plan", "Your plan, step by step")
+    res = write_plan(facts, client=FakeClient(reply=good))
+    assert res.source == "live"
+    assert "step by step" in res.text
+
+
+def test_write_plan_rejects_invented_numbers(facts):
+    res = write_plan(facts, client=FakeClient(reply="Pay $999,999 a month — trust me."))
+    assert res.source == "template"
+    assert res.text == template_plan(facts)
+
+
+def test_write_plan_groq_down_uses_template(facts):
+    res = write_plan(facts, client=FakeClient(error=RuntimeError("down")))
+    assert res.source == "template"
+
+
+def test_write_plan_sends_its_own_system_prompt_and_budget(facts):
+    client = FakeClient(reply=template_plan(facts))
+    write_plan(facts, client=client)
+    call = client.calls[0]
+    assert call["messages"][0]["content"] == llm.PLAN_SYSTEM_PROMPT
+    assert call["max_completion_tokens"] >= 2048
+
+
+def test_write_plan_never_touches_disk(facts, tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "LLM_CACHE_DIR", tmp_path)
+    write_plan(facts, client=FakeClient(reply=template_plan(facts)))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_template_one_bullet_per_warning():
+    debts = [Debt("Store card", "Credit card", 3000, 29.9, 40)]  # 40 < ~75 monthly interest
+    facts = plan_facts(compare(debts, budget=300), budget=300, situation={})
+    watch = template_plan(facts).split("### Watch out for")[1]
+    assert watch.count("\n- ") == 2
+    assert "never clears it" in watch

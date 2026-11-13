@@ -24,7 +24,25 @@ SYSTEM_PROMPT = (
 @dataclass
 class LLMResult:
     text: str
-    source: Literal["live", "cache", "unavailable"]
+    source: Literal["live", "cache", "unavailable", "template"]
+
+
+PLAN_SYSTEM_PROMPT = (
+    "You write a personal debt payoff plan for one person, in plain, kind English. "
+    "Every number you need is in the facts. Copy numbers exactly as written and never "
+    "calculate, round or invent one; text with any other number is thrown away. "
+    "Use these markdown sections in this order: '### Your situation', '### The plan' "
+    "(the method, the order and why), '### This month' (the payment to each debt), "
+    "'### Three ways to pay' (a table with columns Scenario | Debt-free in | Total interest "
+    "for minimums only, your plan and $100 more, then one sentence on what $100 more "
+    "changes), '### Watch out for'. At most 280 words. Do not use em dashes. "
+    "End with: Not financial advice."
+)
+
+
+def build_plan_prompt(facts: dict[str, str]) -> str:
+    """Prompt for the payoff plan; facts are already computed and formatted."""
+    return "Write this person's debt payoff plan from these facts.\n\n" + _format_stats(facts)
 
 
 def _clean(text: str) -> str:
@@ -88,6 +106,8 @@ def generate(
     client=None,
     model: str | None = None,
     prefer_cache: bool = False,
+    system: str = SYSTEM_PROMPT,
+    max_tokens: int = 1024,
 ) -> LLMResult:
     """Ask Groq; on success cache under cache_key. On any failure return the
     cached text if there is one, else FALLBACK_TEXT.
@@ -108,11 +128,11 @@ def generate(
         resp = client.chat.completions.create(
             model=model or get_secret("GROQ_MODEL", DEFAULT_MODEL),
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.3,
-            max_completion_tokens=1024,
+            max_completion_tokens=max_tokens,
             reasoning_effort="low",
         )
         text = _clean(resp.choices[0].message.content or "")
