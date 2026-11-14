@@ -60,57 +60,60 @@ ui.kpi(c4, "Card interest rate", f"{card_rate['now']:.1f}%",
        fred["TERMCBCCALLNS"].iloc[-40:])
 
 # Chart 1: the key comparison, indexed so dollars and ratios share an axis.
-st.subheader("Owed vs. burden, indexed to 2007Q4 = 100")
-if y0 > 2007:
-    st.caption(f"Indexed to {y0}Q1 because the range starts after 2007.")
-both = pd.concat([debt[["total", "credit_card"]], dti, fred[["TDSP"]]], axis=1, sort=True).loc[window].dropna()
-# If the slider starts after 2007Q4, index to the first year shown instead.
-base = max(pd.Timestamp(BASE), both.index[0])
-indexed = index_to(both, str(base.date()))
-fig = go.Figure()
-for col, name in [("total", f"Total debt{unit or ' ($)'}"), ("credit_card", f"Credit card debt{unit or ' ($)'}"),
-                  ("debt_to_income", "Debt / income"), ("TDSP", "Payments / income")]:
-    fig.add_scatter(x=indexed.index, y=indexed[col], name=name, mode="lines")
-style_series(fig)
-fig.add_hline(y=100, line_color=COLORS["grid"], line_width=1)
-add_event_shading(fig)
-add_source(fig, "NY Fed Household Debt and Credit Report; FRED (TDSP, DSPI" + (", CPIAUCSL)" if real else ")"))
-fig.update_layout(height=420, yaxis_title="Index (2007Q4 = 100)")
-st.plotly_chart(fig, width="stretch")
-dti_then, dti_now = dti.loc[:BASE].iloc[-1], dti.dropna().iloc[-1]
-chg = growth.loc["total", "pct_change"]
-st.caption(
-    f"Since late 2007, debt {'grew' if chg >= 0 else 'fell'} {abs(chg):.0f}%"
-    + (" after inflation" if real else " in dollars of the day")
-    + f". Measured against income it shrank: debt equalled {100 * dti_then:.0f}% of a year's disposable income "
-    f"in 2007Q4 and {100 * dti_now:.0f}% now, and payments fell from {tds['peak']:.1f}% to {tds['now']:.1f}% of income."
-)
+with ui.panel("Core comparison", "Owed vs. burden", "Indexed so dollars and ratios share one axis"):
+    if y0 > 2007:
+        st.caption(f"Indexed to {y0}Q1 because the range starts after 2007.")
+    both = pd.concat([debt[["total", "credit_card"]], dti, fred[["TDSP"]]], axis=1, sort=True).loc[window].dropna()
+    # If the slider starts after 2007Q4, index to the first year shown instead.
+    base = max(pd.Timestamp(BASE), both.index[0])
+    indexed = index_to(both, str(base.date()))
+    fig = go.Figure()
+    for col, name in [("total", f"Total debt{unit or ' ($)'}"), ("credit_card", f"Credit card debt{unit or ' ($)'}"),
+                      ("debt_to_income", "Debt / income"), ("TDSP", "Payments / income")]:
+        fig.add_scatter(x=indexed.index, y=indexed[col], name=name, mode="lines")
+    style_series(fig)
+    fig.add_hline(y=100, line_color=COLORS["grid"], line_width=1)
+    add_event_shading(fig)
+    add_source(fig, "NY Fed Household Debt and Credit Report; FRED (TDSP, DSPI" + (", CPIAUCSL)" if real else ")"))
+    fig.update_layout(height=420, yaxis_title="Index (2007Q4 = 100)")
+    st.plotly_chart(fig, width="stretch")
+    dti_then, dti_now = dti.loc[:BASE].iloc[-1], dti.dropna().iloc[-1]
+    chg = growth.loc["total", "pct_change"]
+    st.caption(
+        f"Since late 2007, debt {'grew' if chg >= 0 else 'fell'} {abs(chg):.0f}%"
+        + (" after inflation" if real else " in dollars of the day")
+        + f". Measured against income it shrank: debt equalled {100 * dti_then:.0f}% of a year's disposable income "
+        f"in 2007Q4 and {100 * dti_now:.0f}% now, and payments fell from {tds['peak']:.1f}% to {tds['now']:.1f}% of income."
+    )
+    ui.callout("What it means", "Debt is a record in dollars, but it is not heavier than before 2008. "
+                                "Incomes grew faster than debt, so debt measured against income, and the "
+                                "share of income that payments take, are both below their 2007 levels.")
 
 # Chart 2: composition by type.
-st.subheader("What people owe, by type")
-mode = st.segmented_control("Show as", ["Dollars", "Share of total"], default="Dollars")
-comp = debt[list(DEBT_TYPES)].loc[window].rename(columns=DEBT_TYPES)
-if mode == "Share of total":
-    comp = 100 * comp.div(comp.sum(axis=1), axis=0)
-fig = go.Figure()
-for name in comp.columns:
-    fig.add_scatter(x=comp.index, y=comp[name], name=name, stackgroup="one", mode="lines", line_width=0.5)
-add_event_shading(fig)
-add_source(fig, "NY Fed Household Debt and Credit Report")
-fig.update_layout(height=400, yaxis_title="% of total" if mode == "Share of total" else f"Trillions of ${unit}")
-st.plotly_chart(fig, width="stretch")
+with ui.panel("Composition", "What people owe, by type"):
+    mode = st.segmented_control("Show as", ["Dollars", "Share of total"], default="Dollars")
+    comp = debt[list(DEBT_TYPES)].loc[window].rename(columns=DEBT_TYPES)
+    if mode == "Share of total":
+        comp = 100 * comp.div(comp.sum(axis=1), axis=0)
+    fig = go.Figure()
+    for name in comp.columns:
+        fig.add_scatter(x=comp.index, y=comp[name], name=name, stackgroup="one", mode="lines", line_width=0.5)
+    add_event_shading(fig)
+    add_source(fig, "NY Fed Household Debt and Credit Report")
+    fig.update_layout(height=400, yaxis_title="% of total" if mode == "Share of total" else f"Trillions of ${unit}")
+    st.plotly_chart(fig, width="stretch")
 
 # Chart 3: the burden itself.
-st.subheader("Share of disposable income spent on debt payments")
-burden = fred[["TDSP", "CDSP"]].loc[window].dropna()
-fig = go.Figure()
-fig.add_scatter(x=burden.index, y=burden["TDSP"], name="All household debt", mode="lines")
-fig.add_scatter(x=burden.index, y=burden["CDSP"], name="Consumer debt only (no mortgages)", mode="lines")
-style_series(fig)
-add_event_shading(fig)
-add_source(fig, "FRED (TDSP, CDSP)")
-fig.update_layout(height=380, yaxis_title="% of disposable income")
-st.plotly_chart(fig, width="stretch")
+with ui.panel("Payment burden", "Share of disposable income spent on debt payments"):
+    burden = fred[["TDSP", "CDSP"]].loc[window].dropna()
+    fig = go.Figure()
+    fig.add_scatter(x=burden.index, y=burden["TDSP"], name="All household debt", mode="lines")
+    fig.add_scatter(x=burden.index, y=burden["CDSP"], name="Consumer debt only (no mortgages)", mode="lines")
+    style_series(fig)
+    add_event_shading(fig)
+    add_source(fig, "FRED (TDSP, CDSP)")
+    fig.update_layout(height=380, yaxis_title="% of disposable income")
+    st.plotly_chart(fig, width="stretch")
 
 ui.data_quality(
     pd.concat([debt[["total", "credit_card"]], fred[["TDSP", "CDSP", "REVOLSL"]]], axis=1, sort=True).loc["2003":],
@@ -118,3 +121,4 @@ ui.data_quality(
 )
 
 ui.data_status(data.data_as_of())
+ui.footer()

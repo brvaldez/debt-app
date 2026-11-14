@@ -1,7 +1,7 @@
 """Design tokens and the Plotly template every chart uses.
 
-Swiss minimal: navy for data, amber for "now" / "you", red only for
-delinquency and risk. Series are told apart by line style as well as
+Ported from the Figma Make redesign: blue for data, amber for "now" /
+"you", coral only for delinquency and risk. Series are told apart by line style as well as
 color, so no chart depends on hue alone.
 """
 
@@ -11,39 +11,42 @@ import plotly.io as pio
 from debtapp.config import EVENTS
 
 COLORS = {
-    "primary": "#1E40AF",
-    "secondary": "#3B82F6",
-    "accent": "#D97706",
-    "risk": "#DC2626",
-    "teal": "#0F766E",
-    "slate": "#64748B",
-    "violet": "#7C3AED",
-    "text": "#1E293B",
-    "muted": "#475569",
-    "grid": "#E2E8F0",
-    "shade": "rgba(100, 116, 139, 0.12)",
+    "primary": "#2864D7",
+    "secondary": "#7191DC",
+    "accent": "#E9A13B",
+    "risk": "#E76543",
+    "teal": "#3C9270",
+    "slate": "#768296",
+    "violet": "#8E69C8",
+    "text": "#17243C",
+    "muted": "#667287",
+    "grid": "#E8EDF3",
+    "shade": "rgba(118, 130, 150, 0.12)",
     "background": "#FFFFFF",
 }
 SERIES_COLORS = [COLORS[c] for c in ("primary", "accent", "teal", "slate", "risk", "violet")]
 SERIES_DASHES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
 TEMPLATE_NAME = "debt"
-FONT = "Fira Sans, -apple-system, Segoe UI, sans-serif"
+FONT = "DM Sans, -apple-system, Segoe UI, sans-serif"
+HEADING_FONT = "Manrope, DM Sans, sans-serif"
 
 
 def register_template() -> None:
     """Register the 'debt' Plotly template and make it the default."""
     layout = go.Layout(
-        font={"family": FONT, "size": 14, "color": COLORS["text"]},
+        font={"family": FONT, "size": 13, "color": COLORS["muted"]},
         colorway=SERIES_COLORS,
         paper_bgcolor=COLORS["background"],
         plot_bgcolor=COLORS["background"],
         hovermode="x unified",
-        hoverlabel={"font": {"family": FONT, "size": 13}},
+        hoverlabel={"font": {"family": FONT, "size": 13, "color": "#FFFFFF"},
+                    "bgcolor": COLORS["text"], "bordercolor": COLORS["text"]},
         margin={"l": 8, "r": 8, "t": 72, "b": 64},
-        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0, "title": None},
+        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0, "title": None,
+                "font": {"size": 12}},
         xaxis={"showgrid": False, "linecolor": COLORS["grid"], "ticks": "outside"},
         yaxis={"gridcolor": COLORS["grid"], "zeroline": False},
-        title={"font": {"size": 17}, "x": 0, "xanchor": "left"},
+        title={"font": {"family": HEADING_FONT, "size": 16, "color": COLORS["text"]}, "x": 0, "xanchor": "left"},
     )
     pio.templates[TEMPLATE_NAME] = go.layout.Template(layout=layout)
     pio.templates.default = TEMPLATE_NAME

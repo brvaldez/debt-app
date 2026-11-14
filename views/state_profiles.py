@@ -57,39 +57,41 @@ names = llm.parse_cluster_names(named.text if named else "", k)
 group = labels.map(lambda c: f"{c}. {names[c]}")
 order = [f"{c}. {names[c]}" for c in range(k)]
 
-st.subheader("Profile of each group")
-table = profiles.rename(columns=LABELS)
-table.insert(0, "Group", [names[c] for c in profiles.index])
-table["States"] = members
-st.dataframe(
-    table, hide_index=True, width="stretch",
-    column_config={c: st.column_config.NumberColumn(format="$%,.0f") for c in table if "$" in c}
-    | {c: st.column_config.NumberColumn(format="%.1f%%") for c in table if "% late" in c},
-)
-st.caption("Groups are ordered by card delinquency, highest first. "
-           + ("Names written by Groq (openai/gpt-oss-120b) from these averages." if named
-              else "No saved names for this year and k, so groups are numbered."))
+with ui.panel("Groups", "Profile of each group", "Average of each measure across the states in a group"):
+    table = profiles.rename(columns=LABELS)
+    table.insert(0, "Group", [names[c] for c in profiles.index])
+    table["States"] = members
+    st.dataframe(
+        table, hide_index=True, width="stretch",
+        column_config={c: st.column_config.NumberColumn(format="$%,.0f") for c in table if "$" in c}
+        | {c: st.column_config.NumberColumn(format="%.1f%%") for c in table if "% late" in c},
+    )
+    st.caption("Groups are ordered by card delinquency, highest first. "
+               + ("Names written by Groq (openai/gpt-oss-120b) from these averages." if named
+                  else "No saved names for this year and k, so groups are numbered."))
 
-st.subheader(f"The map, {year}")
-map_df = X.assign(group=group, state=X.index)
-fig = px.choropleth(
-    map_df, locations="state", locationmode="USA-states", scope="usa",
-    color="group", category_orders={"group": order},
-    color_discrete_sequence=CLUSTER_COLORS,
-    hover_name="state", hover_data={c: ":.1f" for c in ("creditcard", "creditcard_delinq", "mortgage")}
-    | {"state": False, "group": True},
-    labels=LABELS | {"group": "Group"},
-)
-fig.update_traces(marker_line_color="#FFFFFF", marker_line_width=1)
-fig.update_layout(height=520, hovermode="closest", legend={"y": 1.0, "title": None},
-                  margin={"l": 0, "r": 0, "t": 40, "b": 0},
-                  geo={"bgcolor": "rgba(0,0,0,0)", "lakecolor": "#FFFFFF"})
-# No scroll zoom: scrolling the page past the map must not shrink it mid-demo.
-st.plotly_chart(fig, width="stretch", config={"scrollZoom": False})
+with ui.panel("Geography", f"The map, {year}", f"States grouped into {k} profiles by K-Means"):
+    map_df = X.assign(group=group, state=X.index)
+    fig = px.choropleth(
+        map_df, locations="state", locationmode="USA-states", scope="usa",
+        color="group", category_orders={"group": order},
+        color_discrete_sequence=CLUSTER_COLORS,
+        hover_name="state", hover_data={c: ":.1f" for c in ("creditcard", "creditcard_delinq", "mortgage")}
+        | {"state": False, "group": True},
+        labels=LABELS | {"group": "Group"},
+    )
+    fig.update_traces(marker_line_color="#FFFFFF", marker_line_width=1)
+    fig.update_layout(height=520, hovermode="closest", legend={"y": 1.0, "title": None},
+                      margin={"l": 0, "r": 0, "t": 40, "b": 0},
+                      geo={"bgcolor": "rgba(0,0,0,0)", "lakecolor": "#FFFFFF"})
+    # No scroll zoom: scrolling the page past the map must not shrink it mid-demo.
+    st.plotly_chart(fig, width="stretch", config={"scrollZoom": False})
+ui.callout("How to read it", "K-Means looks at eight measures at once: debt per person and the share "
+                             "90+ days late for cards, auto, mortgages and student loans. A state can land in a "
+                             "high-risk group even when one of its numbers looks average.")
 
-left, right = st.columns(2)
-with left:
-    st.subheader("Look up a state")
+left, right = st.columns(2, gap="medium")
+with left, ui.panel("State lookup", "Compare a state with the US"):
     state = st.selectbox("State", sorted(X.index), index=sorted(X.index).index("FL"))
     row, us_row = X.loc[state], us.loc[year, CLUSTER_FEATURES]
     st.markdown(f"**{state}** is in group **{group[state]}**.")
@@ -100,8 +102,7 @@ with left:
     compare = pd.DataFrame({state: row, "US": us_row}).rename(index=LABELS)
     compare["vs. US"] = (100 * (compare[state] / compare["US"] - 1)).map("{:+.0f}%".format)
     st.dataframe(compare.round(1), width="stretch")
-with right:
-    st.subheader("Highest card delinquency")
+with right, ui.panel("Risk ranking", "Highest card delinquency", f"Top 10 states, {year}"):
     top = X["creditcard_delinq"].sort_values(ascending=False).head(10)[::-1]
     fig = go.Figure(go.Bar(x=top.values, y=top.index, orientation="h", text=[f"{v:.1f}%" for v in top],
                            textposition="outside",
@@ -137,3 +138,4 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
     )
 
 ui.data_status(data.data_as_of())
+ui.footer()

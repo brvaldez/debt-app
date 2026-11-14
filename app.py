@@ -1,11 +1,16 @@
 """Entry point: streamlit run app.py"""
 
+from pathlib import Path
+
 import streamlit as st
 
+from debtapp import data, ui
 from debtapp.theme import register_template
 
 st.set_page_config(page_title="Household Debt", page_icon=":material/account_balance:", layout="wide")
 register_template()
+ui.inject_css()
+st.logo(str(Path(__file__).parent / "assets" / "logo.svg"), size="large")
 
 pages = {
     "Overview": [
@@ -21,4 +26,6 @@ pages = {
         st.Page("views/where_you_stand.py", title="Where do you stand?", icon=":material/person_search:"),
     ],
 }
-st.navigation(pages).run()
+nav = st.navigation(pages)
+ui.sidebar_extras(data.data_as_of())
+nav.run()

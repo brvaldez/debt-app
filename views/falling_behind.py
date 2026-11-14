@@ -38,39 +38,39 @@ ui.kpi(c3, "All debt 90+ days late", f"{all_late['now']:.1f}%",
        f"peak {all_late['peak']:.1f}% in {ui.quarter_label(all_late['peak_date'])}", late["all"].iloc[-40:])
 
 # Chart 1: delinquency by type, with outlier quarters marked.
-st.subheader("Share of each debt type that is 90+ days late")
-picked = st.multiselect(
-    "Debt types", list(TYPES), default=["cc", "auto", "student_loan", "mortgage"],
-    format_func=TYPES.get,
-)
-if not picked:
-    st.warning("Pick at least one debt type to draw the chart.", icon=":material/warning:")
-else:
-    fig = go.Figure()
-    for col in picked:
-        fig.add_scatter(x=late.index, y=late[col], name=TYPES[col], mode="lines")
-    style_series(fig)
-    for col in picked:
-        flags = flag_outliers(late[col])
-        if flags.any():
-            fig.add_scatter(
-                x=late.index[flags], y=late.loc[flags, col], mode="markers", showlegend=False,
-                name=f"{TYPES[col]} outlier",
-                marker={"size": 11, "symbol": "circle-open", "color": COLORS["risk"], "line": {"width": 2}},
-            )
-    add_event_shading(fig)
-    add_source(fig, "NY Fed Household Debt and Credit Report")
-    fig.update_layout(height=420, yaxis_title="% of balance 90+ days late")
-    st.plotly_chart(fig, width="stretch")
-    st.caption("Red circles mark outlier quarters: a jump more than 3 standard deviations from the usual "
-               "quarter-to-quarter change.")
+with ui.panel("Long-run signal", "Share of each debt type that is 90+ days late"):
+    picked = st.multiselect(
+        "Debt types", list(TYPES), default=["cc", "auto", "student_loan", "mortgage"],
+        format_func=TYPES.get,
+    )
+    if not picked:
+        st.warning("Pick at least one debt type to draw the chart.", icon=":material/warning:")
+    else:
+        fig = go.Figure()
+        for col in picked:
+            fig.add_scatter(x=late.index, y=late[col], name=TYPES[col], mode="lines")
+        style_series(fig)
+        for col in picked:
+            flags = flag_outliers(late[col])
+            if flags.any():
+                fig.add_scatter(
+                    x=late.index[flags], y=late.loc[flags, col], mode="markers", showlegend=False,
+                    name=f"{TYPES[col]} outlier",
+                    marker={"size": 11, "symbol": "circle-open", "color": COLORS["risk"], "line": {"width": 2}},
+                )
+        add_event_shading(fig)
+        add_source(fig, "NY Fed Household Debt and Credit Report")
+        fig.update_layout(height=420, yaxis_title="% of balance 90+ days late")
+        st.plotly_chart(fig, width="stretch")
+        st.caption("Open circles mark outlier quarters: a jump more than 3 standard deviations from the usual "
+                   "quarter-to-quarter change.")
 
 # Chart 2: the two measures side by side.
-st.subheader("Two measures of card delinquency")
-left, right = st.columns(2)
-for col, series, title, src, color in [
-    (left, late["cc"], "NY Fed: card balances 90+ days late", "NY Fed / Equifax", COLORS["risk"]),
-    (right, fred["DRCCLACBS"].dropna(), "Banks: card loans 30+ days late", "FRED (DRCCLACBS)",
+ui.section("Two measures", "Two measures of card delinquency", "Same question, two data sources, different answers")
+left, right = st.columns(2, gap="medium")
+for col, series, kicker, title, src, color in [
+    (left, late["cc"], "NY Fed measure", "Card balances 90+ days late", "NY Fed / Equifax", COLORS["risk"]),
+    (right, fred["DRCCLACBS"].dropna(), "Bank measure", "Card loans 30+ days late", "FRED (DRCCLACBS)",
      COLORS["primary"]),
 ]:
     pn = peak_and_now(series)
@@ -81,36 +81,38 @@ for col, series, title, src, color in [
                     marker={"size": 9, "color": [COLORS["slate"], COLORS["accent"]]}, showlegend=False)
     add_event_shading(fig, labels=False)
     add_source(fig, src)
-    fig.update_layout(title=title, height=340, yaxis_title="%", yaxis_range=[0, pn["peak"] * 1.15])
-    col.plotly_chart(fig, width="stretch")
+    fig.update_layout(height=320, yaxis_title="%", yaxis_range=[0, pn["peak"] * 1.15], margin={"t": 24})
+    with col, ui.panel(kicker, title):
+        st.plotly_chart(fig, width="stretch")
 
-with st.container(border=True):
-    st.markdown("**:material/balance: Why they disagree**")
-    st.markdown(
-        f"The NY Fed number is at **{ny['pct_of_peak']:.0f}% of its worst level**; the bank number is at "
-        f"**{bank['pct_of_peak']:.0f}% of its worst**. Banks charge off bad card loans after about six "
-        "months, so seriously late balances leave their books and the rate resets. The NY Fed counts every "
-        "lender in Equifax credit files and keeps late balances in the total longer. The bank rate tracks "
-        "fresh trouble; the NY Fed rate shows how much debt is stuck in trouble."
-    )
+ui.callout(
+    "Why they disagree",
+    f"The NY Fed number is at <b>{ny['pct_of_peak']:.0f}% of its worst level</b>; the bank number is at "
+    f"<b>{bank['pct_of_peak']:.0f}% of its worst</b>. Banks charge off bad card loans after about six "
+    "months, so seriously late balances leave their books and the rate resets. The NY Fed counts every "
+    "lender in Equifax credit files and keeps late balances in the total longer. The bank rate tracks "
+    "fresh trouble; the NY Fed rate shows how much debt is stuck in trouble.",
+    tone="warning",
+)
 
 # Chart 3: what moves together.
-st.subheader("What moves together?")
-joined = late[["cc", "auto", "student_loan", "mortgage"]].join(
-    fred[["DRCCLACBS", "UNRATE", "TERMCBCCALLNS", "TDSP"]], how="inner"
-).dropna()
-labels = {**TYPES, "DRCCLACBS": "Bank card late", "UNRATE": "Unemployment",
-          "TERMCBCCALLNS": "Card rate", "TDSP": "Debt payments / income"}
-corr = correlation_matrix(joined, list(joined.columns)).rename(index=labels, columns=labels)
-fig = px.imshow(corr, text_auto=".2f", zmin=-1, zmax=1, aspect="auto",
-                color_continuous_scale=[COLORS["primary"], "#FFFFFF", COLORS["risk"]])
-fig.update_layout(height=520, hovermode="closest", coloraxis_colorbar={"title": "r"},
-                  margin={"l": 170, "b": 120, "t": 24}, xaxis_tickangle=-35)
-st.plotly_chart(fig, width="stretch")
-st.caption(f"Pearson correlation over {len(joined)} quarters ({ui.quarter_label(joined.index[0])} to "
-           f"{ui.quarter_label(joined.index[-1])}). Red means the two rise together, blue means one rises "
-           "as the other falls. Source: NY Fed, FRED.")
+with ui.panel("Co-movement", "What moves together?", "Correlation between delinquency and its likely drivers"):
+    joined = late[["cc", "auto", "student_loan", "mortgage"]].join(
+        fred[["DRCCLACBS", "UNRATE", "TERMCBCCALLNS", "TDSP"]], how="inner"
+    ).dropna()
+    labels = {**TYPES, "DRCCLACBS": "Bank card late", "UNRATE": "Unemployment",
+              "TERMCBCCALLNS": "Card rate", "TDSP": "Debt payments / income"}
+    corr = correlation_matrix(joined, list(joined.columns)).rename(index=labels, columns=labels)
+    fig = px.imshow(corr, text_auto=".2f", zmin=-1, zmax=1, aspect="auto",
+                    color_continuous_scale=[COLORS["primary"], "#FFFFFF", COLORS["risk"]])
+    fig.update_layout(height=520, hovermode="closest", coloraxis_colorbar={"title": "r"},
+                      margin={"l": 170, "b": 120, "t": 24}, xaxis_tickangle=-35)
+    st.plotly_chart(fig, width="stretch")
+    st.caption(f"Pearson correlation over {len(joined)} quarters ({ui.quarter_label(joined.index[0])} to "
+               f"{ui.quarter_label(joined.index[-1])}). Red means the two rise together, blue means one rises "
+               "as the other falls. Source: NY Fed, FRED.")
 
 ui.data_quality(late[list(TYPES)], TYPES)
 
 ui.data_status(data.data_as_of())
+ui.footer()
