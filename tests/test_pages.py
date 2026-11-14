@@ -25,7 +25,7 @@ def run_page(path: str | None = None) -> AppTest:
 
 def test_home_renders():
     at = run_page()
-    assert len(at.metric) == 3
+    assert len(at.metric) == 4
     assert any("Not financial advice" in i.value for i in at.info)
     assert not any("Data sources" in h.value for h in at.subheader)
 
