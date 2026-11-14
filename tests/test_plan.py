@@ -90,3 +90,14 @@ def test_compare_builds_three_scenarios():
     assert c.plus_100.months <= c.plan.months
     assert c.plus_100.total_interest < c.plan.total_interest
     assert c.minimums.months is None or c.minimums.months > c.plan.months
+
+
+def test_first_win_and_same_plan():
+    from debtapp.plan import first_win
+    debts = [Debt("Card", "Credit card", 1500, 29.9, 45), Debt("Medical", "Medical", 600, 0.0, 25),
+             Debt("Car", "Auto loan", 15000, 7.5, 320)]
+    comp = compare(debts, 600)
+    assert not comp.same_plan
+    assert comp.snowball.order[0] == "Medical" and comp.avalanche.order[0] == "Card"
+    assert first_win(comp.snowball) < first_win(comp.avalanche)
+    assert comp.plan.total_interest <= comp.snowball.total_interest

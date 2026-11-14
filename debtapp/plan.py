@@ -46,7 +46,19 @@ class Comparison:
 
     @property
     def plan(self) -> PayoffResult:
+        """The cheapest plan: least total interest."""
         return self.avalanche if self.best == "avalanche" else self.snowball
+
+    @property
+    def same_plan(self) -> bool:
+        """True when avalanche and snowball pay the debts off in the same order."""
+        return self.avalanche.order == self.snowball.order
+
+
+def first_win(r: PayoffResult) -> int | None:
+    """Month the first debt reaches zero (None if none ever does)."""
+    months = [m for m in r.payoff_month.values() if m]
+    return min(months) if months else None
 
 
 def _priority(debts: list[Debt], strategy: str) -> list[str]:

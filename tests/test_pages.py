@@ -129,6 +129,10 @@ def test_personal_one_press_builds_whole_plan():
     assert "Your payoff plan" in text
     for heading in ("### Your situation", "### The plan", "### This month", "### Three ways to pay"):
         assert heading in text
+    # The example debts make the two plans differ, so both cards show and each says why to pick it.
+    assert "Two ways to pay it off" in text
+    assert "Avalanche: highest rate first" in text and "Snowball: smallest balance first" in text
+    assert text.count("Why pick it") == 2
     # Tests run without a Groq key, so the checked template is shown.
     assert any("template" in c.value for c in at.caption)
 

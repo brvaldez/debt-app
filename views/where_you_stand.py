@@ -1,6 +1,6 @@
 """Where do you stand? Your debts, a payoff plan, and how you compare.
 
-One press of Compare me computes the plan in Python (debtapp.plan) and asks
+One press of the button computes both plans in Python (debtapp.plan) and asks
 Groq to write it up from those numbers (debtapp.advice). Nothing typed here
 is saved anywhere.
 """
@@ -11,9 +11,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from debtapp import data, ui
-from debtapp.advice import plan_facts, write_plan
+from debtapp.advice import fmt_money, fmt_months, plan_facts, write_plan
 from debtapp.config import AGECL_LABELS
-from debtapp.plan import Debt, check_inputs, compare
+from debtapp.plan import Debt, check_inputs, compare, first_win
 from debtapp.scf import age_to_agecl, peer_percentiles, weighted_share
 from debtapp.theme import COLORS
 
@@ -34,7 +34,20 @@ EXAMPLE = pd.DataFrame([
     {"Name": "Car", "Type": "Auto loan", "Balance ($)": 15_000, "Rate (APR %)": 7.5, "Minimum ($/month)": 320},
     {"Name": "Student loan", "Type": "Student loan", "Balance ($)": 25_000, "Rate (APR %)": 5.5,
      "Minimum ($/month)": 280},
+    # Small, interest-free: snowball pays it first, avalanche last, so the two plans differ.
+    {"Name": "Medical bill", "Type": "Medical", "Balance ($)": 600, "Rate (APR %)": 0.0, "Minimum ($/month)": 25},
 ])
+BUTTON = "Find my cheapest and fastest plans"
+
+
+def short_months(m: int | None) -> str:
+    """'5 yr 1 mo' so the value fits a third of a card."""
+    if m is None:
+        return "never"
+    years, months = divmod(m, 12)
+    return " ".join(p for p in (f"{years} yr" if years else "", f"{months} mo" if months or not years else "") if p)
+
+STRATEGY = {"avalanche": "Avalanche: highest rate first", "snowball": "Snowball: smallest balance first"}
 
 ui.page_header(
     "Where do you stand?",
@@ -43,7 +56,7 @@ ui.page_header(
     "4,360 surveyed US households your age and with your state.",
 )
 ui.data_status(data.data_as_of())
-st.info(f"{ui.DISCLAIMER} Pressing Compare me sends your numbers (no name) to Groq to write your plan. "
+st.info(f"{ui.DISCLAIMER} Pressing the button sends your numbers (no name) to Groq to write your plan. "
         "Nothing is saved.", icon=":material/info:")
 
 with st.form("profile"):
@@ -69,7 +82,7 @@ with st.form("profile"):
     budget = st.number_input("How much can you put toward all your debts each month? ($)", 0, 1_000_000, 900,
                              step=25, key="budget",
                              help="Everything you can pay per month, minimums included.")
-    submitted = st.form_submit_button("Compare me", icon=":material/compare_arrows:", key="submit", type="primary")
+    submitted = st.form_submit_button(BUTTON, icon=":material/compare_arrows:", key="submit", type="primary")
 
 
 def to_debts(df: pd.DataFrame) -> list[Debt]:
@@ -122,14 +135,39 @@ if submitted:
                                    "dti": None if income <= 0 else total / income}
 
 if "my_plan" not in st.session_state:
-    st.caption("Press **Compare me** to see your plan.")
+    st.caption(f"Press **{BUTTON}** to see your plans.")
     st.stop()
 
 mine = st.session_state["my_plan"]
 comp, result = mine["comp"], mine["result"]
 
-# The panel: every number lives here once, written by Groq or by the template.
-with st.container(border=True):
+# The two plans side by side, straight from Python.
+cheap, quick = comp.plan, comp.snowball
+ui.section("Your result", "Two ways to pay it off",
+           "Same monthly budget. Cheapest pays the least interest; fastest wins clears a debt soonest.")
+cols = st.columns(2, gap="medium")
+for col, kicker, res in [(cols[0], "Cheapest", cheap), (cols[1], "Fastest wins", quick)]:
+    with col, ui.panel(kicker, STRATEGY[res.strategy], key=kicker.lower().replace(" ", "_")):
+        a, b, c = st.columns(3)
+        a.metric("Debt-free in", short_months(res.months), help=fmt_months(res.months))
+        b.metric("Total interest", fmt_money(res.total_interest) if res.months else "never paid off")
+        c.metric("First debt gone", short_months(first_win(res)), help=fmt_months(first_win(res)))
+        st.markdown("\n".join(f"{i}. **{n}**, gone after {fmt_months(res.payoff_month[n])}"
+                              for i, n in enumerate(res.order + [n for n in res.payoff_month if n not in res.order],
+                                                    start=1)))
+        if comp.same_plan or cheap is quick:
+            st.caption("With your debts the cheapest plan is also the fastest-wins plan.")
+        elif kicker == "Cheapest" and quick.months and cheap.months \
+                and quick.total_interest - cheap.total_interest >= 1:
+            ui.callout("Why pick it", f"Saves <b>{fmt_money(quick.total_interest - cheap.total_interest)}</b> "
+                                      "in interest compared with fastest wins.")
+        elif kicker == "Fastest wins" and first_win(quick) and first_win(cheap) \
+                and first_win(cheap) > first_win(quick):
+            ui.callout("Why pick it", f"Your first debt is gone <b>{fmt_months(first_win(cheap) - first_win(quick))}"
+                                      "</b> sooner, which can keep you going.")
+
+# The panel: the written plan, by Groq or by the template.
+with st.container(border=True, key="panel_plan"):
     st.markdown("#### :material/route: Your payoff plan")
     if comp.plan.months is None:
         st.warning("At this budget your debts are never paid off. Raise the monthly amount.",
@@ -145,16 +183,18 @@ st.caption("Minimum payments are held fixed. Real card minimums shrink as the ba
            "the minimums usually takes even longer than shown.")
 
 # Supporting visuals only, no repeated numbers.
-left, right = st.columns(2)
-with left:
-    bal = comp.plan.balances
+left, right = st.columns(2, gap="medium")
+with left, ui.panel("Your plan", "Your balances under each plan"):
+    view = st.segmented_control("Plan", ["Cheapest", "Fastest wins"], default="Cheapest", key="plan_view",
+                                label_visibility="collapsed") or "Cheapest"
+    bal = (cheap if view == "Cheapest" else quick).balances
     fig = go.Figure()
     for name in bal.columns:
         fig.add_scatter(x=bal.index, y=bal[name], name=name, stackgroup="one", mode="lines", line_width=0.5)
-    fig.update_layout(title="Your balances under the plan", height=360, hovermode="x unified",
+    fig.update_layout(height=340, hovermode="x unified",
                       xaxis_title="Months from now", yaxis_title="$ owed")
     st.plotly_chart(fig, width="stretch")
-with right:
+with right, ui.panel("Peers", "Debt-to-income vs. people your age", key="peers"):
     if mine["dti"] is None:
         st.warning("Enter an income above $0 to compare debt-to-income with your peers.",
                    icon=":material/warning:")
@@ -170,7 +210,9 @@ with right:
         fig.add_vline(x=min(you, cap), line_color=COLORS["accent"], line_width=3,
                       annotation_text="You" + (" (off the chart)" if you > cap else ""),
                       annotation_position="top right", annotation_font_color=COLORS["accent"])
-        fig.update_layout(title=f"Debt-to-income, households aged {mine['age_label']}", height=360,
+        fig.update_layout(title=f"Households aged {mine['age_label']}", height=340,
                           hovermode="closest", bargap=0.05, xaxis_title="Total debt / annual income (top 1% clipped)",
                           yaxis_title="% of households")
         st.plotly_chart(fig, width="stretch")
+
+ui.footer()
