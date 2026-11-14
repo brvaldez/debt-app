@@ -33,9 +33,8 @@ PLAN_SYSTEM_PROMPT = (
     "calculate, round or invent one; text with any other number is thrown away. "
     "Use these markdown sections in this order: '### Your situation', '### The plan' "
     "(the method, the order and why), '### This month' (the payment to each debt), "
-    "'### Three ways to pay' (a table with columns Scenario | Debt-free in | Total interest "
-    "for minimums only, your plan and $100 more, then one sentence on what $100 more "
-    "changes), '### Watch out for'. At most 280 words. Do not use em dashes. "
+    "'### Three ways to pay' (write only this heading, nothing under it: the app adds the "
+    "table), '### Watch out for'. At most 240 words. Do not use em dashes. "
     "End with: Not financial advice."
 )
 

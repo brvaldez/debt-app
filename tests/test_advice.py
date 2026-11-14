@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from debtapp import llm
-from debtapp.advice import fmt_months, numbers_ok, plan_facts, template_plan, write_plan
+from debtapp.advice import fmt_months, numbers_ok, plan_facts, template_plan, three_ways, write_plan
 from debtapp.plan import Debt, compare
 
 DEBTS = [
@@ -113,3 +113,23 @@ def test_write_plan_gives_up_after_two_bad_drafts(facts):
     client = FakeClient(reply="Pay $999,999 now.")
     assert write_plan(facts, client=client).source == "template"
     assert len(client.calls) == 2
+
+
+def test_write_plan_replaces_groqs_three_ways_table(facts):
+    # Groq once put the "$100 more" savings on the "Your plan" row; the app's table must win.
+    wrong_row = f"| Your plan | {facts['your plan: debt-free in']} | saves {facts['$100 more a month: interest saved']} |"
+    reply = (f"### The plan\nStep by step.\n\n### Three ways to pay\n{wrong_row}\n\n"
+             "### Watch out for\n- Careful.\n\nNot financial advice.")
+    res = write_plan(facts, client=FakeClient(reply=reply))
+    assert res.source == "live"
+    assert wrong_row not in res.text
+    assert three_ways(facts) in res.text
+    assert res.text.index("### Three ways to pay") < res.text.index("### Watch out for")
+    assert res.text.count("### Three ways to pay") == 1
+
+
+def test_write_plan_adds_three_ways_when_groq_skips_it(facts):
+    reply = "### The plan\nStep by step.\n\n### Watch out for\n- Careful.\n\nNot financial advice."
+    res = write_plan(facts, client=FakeClient(reply=reply))
+    assert three_ways(facts) in res.text
+    assert res.text.index("### Three ways to pay") < res.text.index("### Watch out for")

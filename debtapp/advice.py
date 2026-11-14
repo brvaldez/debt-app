@@ -122,7 +122,17 @@ def template_plan(facts: dict[str, str]) -> str:
     if "other method" in facts:
         lines.append(f"For comparison, {facts['other method']}.")
     lines += ["", "### This month", facts["this month"] + ".", ""]
-    lines += [
+    lines += [three_ways(facts), ""]
+    lines += ["### Watch out for"]
+    lines += [f"- {w[0].upper() + w[1:]}." for w in facts["watch out for"].split("; ")]
+    lines += ["", "Not financial advice."]
+    return "\n".join(lines)
+
+
+def three_ways(facts: dict[str, str]) -> str:
+    """The 'Three ways to pay' section, always built here, never by Groq: the model kept
+    putting the '$100 more' savings on the wrong row of its table."""
+    lines = [
         "### Three ways to pay",
         "| Scenario | Debt-free in | Total interest |",
         "|---|---|---|",
@@ -141,11 +151,20 @@ def template_plan(facts: dict[str, str]) -> str:
     if "$100 more a month: time saved" in facts:
         lines.append(f"Just $100 more a month: debt-free {facts['$100 more a month: time saved']} sooner and "
                      f"{facts['$100 more a month: interest saved']} less interest.")
-        lines.append("")
-    lines += ["### Watch out for"]
-    lines += [f"- {w[0].upper() + w[1:]}." for w in facts["watch out for"].split("; ")]
-    lines += ["", "Not financial advice."]
     return "\n".join(lines)
+
+
+_SECTION = re.compile(r"### Three ways to pay\b.*?(?=\n### |\nNot financial advice|\Z)", re.S)
+
+
+def with_three_ways(text: str, facts: dict[str, str]) -> str:
+    """Swap whatever Groq wrote under '### Three ways to pay' for the Python-built section."""
+    section = three_ways(facts)
+    if _SECTION.search(text):
+        return _SECTION.sub(lambda _: section + "\n", text, count=1)
+    if "### Watch out for" in text:
+        return text.replace("### Watch out for", section + "\n\n### Watch out for", 1)
+    return text.rstrip() + "\n\n" + section
 
 
 _PLAN_KEYS = {
@@ -167,5 +186,5 @@ def write_plan(facts: dict[str, str], client=None) -> llm.LLMResult:
         res = llm.generate(llm.build_plan_prompt(facts), cache_key=None, client=client,
                            system=llm.PLAN_SYSTEM_PROMPT, max_tokens=4096)
         if res.source == "live" and numbers_ok(res.text, facts) and "Not financial advice" in res.text:
-            return res
+            return llm.LLMResult(with_three_ways(res.text, facts), "live")
     return llm.LLMResult(template_plan(facts), "template")
