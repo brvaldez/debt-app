@@ -32,6 +32,18 @@ def peak_and_now(s: pd.Series) -> dict:
     }
 
 
+def record_status(s: pd.Series, near_pct: float = 97) -> str:
+    """'at', 'near' or 'below': where the latest value sits against the series' record.
+
+    Pages use this instead of hardcoding "record high", so the wording stays
+    true when a new quarter of data comes in below the peak.
+    """
+    p = peak_and_now(s)
+    if p["now"] >= p["peak"]:
+        return "at"
+    return "near" if p["pct_of_peak"] >= near_pct else "below"
+
+
 def index_to(df: pd.DataFrame, base_date: str) -> pd.DataFrame:
     """Rescale each column so its value at base_date is 100."""
     base = df.loc[:pd.Timestamp(base_date)].ffill().iloc[-1]

@@ -4,7 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from debtapp import data, ui
-from debtapp.analysis import peak_and_now
+from debtapp.analysis import peak_and_now, record_status
 from debtapp.theme import COLORS
 
 DEBT_TYPES = {
@@ -25,11 +25,19 @@ cards = peak_and_now(debt["credit_card"])
 cc_late = peak_and_now(delinq["cc"])
 tds = peak_and_now(fred["TDSP"])
 last_q = ui.quarter_label(total["now_date"])
+tds_from = fred["TDSP"].dropna().index[0].year  # the ratio's history starts here, so "peak" means since then
+
+# The headline follows the data: debt is only "at a record" in the quarter it sets one.
+status = record_status(debt["total"])
+headline = {"at": "Debt is at a record.", "near": "Debt is near a record.", "below": "Debt is below its record."}[status]
+opener = ("In dollars, Americans owe more than ever." if status == "at" else
+          f"In dollars, Americans owe ${total['now']:.2f} trillion, {100 - total['pct_of_peak']:.1f}% below the "
+          f"record set in {ui.quarter_label(total['peak_date'])}.")
 
 st.markdown(
     f"""<div class="hero"><div><span class="eyebrow">US household debt · final project</span>
-    <h1>Debt is at a record.<br>Is it a crisis?</h1>
-    <p>Americans owe more than ever. This app checks whether that is actually a problem: how heavy the
+    <h1>{headline}<br>Is it a crisis?</h1>
+    <p>{opener} This app checks whether that is actually a problem: how heavy the
     debt is relative to income, who is falling behind, what drives it, and which states feel it most.
     Then you can see where you stand.</p></div>
     <div class="release"><span>Latest data</span><strong>{last_q}</strong>
@@ -38,18 +46,22 @@ st.markdown(
 )
 
 c1, c2, c3, c4 = st.columns(4)
-pre_crisis = debt["total"].loc[:"2008-07-01"].iloc[-1]
+pre_crisis = debt["total"].loc[:"2007-10-01"].iloc[-1]  # 2007Q4, the same baseline as the National trends page
 ui.kpi(c1, "Household debt", f"${total['now']:.2f}T",
-       f"{100 * (total['now'] / pre_crisis - 1):+.0f}% vs. 2008Q3 · {last_q}", debt["total"].iloc[-40:])
+       f"{100 * (total['now'] / pre_crisis - 1):+.0f}% vs. 2007Q4 · {last_q}", debt["total"].iloc[-40:],
+       help="In dollars of the day, not adjusted for inflation. The National trends page has the adjusted view.")
 ui.kpi(c2, "Credit card debt", f"${cards['now'] * 1000:,.0f}B",
        "record high" if cards["now"] >= cards["peak"]
        else f"peak ${cards['peak'] * 1000:,.0f}B in {ui.quarter_label(cards['peak_date'])}",
        debt["credit_card"].iloc[-40:])
 ui.kpi(c3, "Card balances 90+ days late", f"{cc_late['now']:.1f}%",
-       f"peak {cc_late['peak']:.1f}% in {ui.quarter_label(cc_late['peak_date'])}", delinq["cc"].iloc[-40:])
+       f"peak {cc_late['peak']:.1f}% in {ui.quarter_label(cc_late['peak_date'])}", delinq["cc"].iloc[-40:],
+       help=f"NY Fed national report, {last_q}: share of all card balances that are 90 or more days late.")
 ui.kpi(c4, "Income spent on debt", f"{tds['now']:.1f}%",
-       f"peak {tds['peak']:.1f}% in {ui.quarter_label(tds['peak_date'])}", fred["TDSP"].iloc[-40:],
-       help="Debt service ratio (FRED TDSP): required payments as a % of disposable income.")
+       f"high since {tds_from}: {tds['peak']:.1f}% in {ui.quarter_label(tds['peak_date'])}",
+       fred["TDSP"].iloc[-40:],
+       help=f"Debt service ratio (FRED TDSP): required payments as a % of disposable income. "
+            f"The saved series starts in {tds_from}.")
 
 left, right = st.columns([1.75, 1], gap="medium")
 with left, ui.panel("National trend", "Total household debt", "Outstanding balance, all debt types"):
@@ -99,7 +111,7 @@ with left, ui.panel("Stress signal", "Who's falling behind?", "% of balance 90+ 
     st.caption("Source: NY Fed Household Debt and Credit Report. Latest quarter in coral.")
 
 year = panel.index.get_level_values("year").max()
-with right, ui.panel("State snapshot", "Where debt is stretched", f"Highest card delinquency, {year}"):
+with right, ui.panel("State snapshot", "Where debt is stretched", f"Highest card delinquency, Q4 {year}"):
     states = panel.xs(year, level="year")["creditcard_delinq"].dropna()
     top = states.sort_values(ascending=False).head(5)[::-1]
     us_rate = us.loc[year, "creditcard_delinq"]
@@ -112,6 +124,8 @@ with right, ui.panel("State snapshot", "Where debt is stretched", f"Highest card
     fig.update_layout(height=300, showlegend=False, hovermode="closest", margin={"t": 32, "b": 32},
                       xaxis={"title": "% of card balances 90+ days late", "range": [0, top.max() * 1.2]})
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.caption(f"Source: NY Fed state-level file, a Q4 {year} snapshot. Its US figure ({us_rate:.1f}%) is older "
+               f"than the {last_q} national figure at the top of the page ({cc_late['now']:.1f}%).")
 
 st.markdown('<div class="panel-head" style="margin-top:2rem"><span class="eyebrow">Go deeper</span>'
             "<h3>Four questions, one page each</h3>"
@@ -126,7 +140,7 @@ for col, num, page, icon, title, text in [
     (cols[2], "03", "views/what_drives.py", ":material/insights:", "What drives delinquency?",
      "A regression on interest rates, unemployment and payment burden."),
     (cols[3], "04", "views/state_profiles.py", ":material/map:", "Which states are stretched?",
-     "K-Means groups the 50 states and DC by their debt profile."),
+     "K-Means groups the states by their debt and delinquency profile."),
 ]:
     with col.container(border=True, key=f"card_q{num}"):
         st.markdown(f'<div class="q-num">{num}</div><div class="q-title">{title}</div>'
@@ -137,7 +151,7 @@ with st.container(key="banner"):
     text, link = st.columns([3, 1], vertical_alignment="center")
     text.markdown('<span class="eyebrow">Personal debt checkup</span><h3>Where do you stand?</h3>'
                   "<p>List your debts and monthly budget: get a payoff plan and see how you compare with "
-                  "4,360 surveyed US households. Nothing is saved.</p>", unsafe_allow_html=True)
+                  "households in your age group (2025 Survey of Consumer Finances). Nothing is saved.</p>", unsafe_allow_html=True)
     link.page_link("views/where_you_stand.py", label="Try it", icon=":material/arrow_forward:")
 
 ui.data_status(data.data_as_of())

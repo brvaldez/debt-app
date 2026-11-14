@@ -13,7 +13,6 @@ def test_get_secret_default_when_missing(monkeypatch):
 
 def test_fred_series_ids():
     assert set(FRED_SERIES) == {
-        "REVOLSL", "TOTALSL", "TDSP", "CDSP", "DRCCLACBS",
-        "DRCLACBS", "DRSFRMACBS", "TERMCBCCALLNS", "UNRATE", "FEDFUNDS",
+        "REVOLSL", "TDSP", "CDSP", "DRCCLACBS", "TERMCBCCALLNS", "UNRATE", "FEDFUNDS",
         "CPIAUCSL", "DSPI", "POPTHM",
     }

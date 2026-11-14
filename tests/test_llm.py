@@ -88,3 +88,9 @@ def test_load_cached_reads_without_calling(cache_dir):
     assert llm.load_cached("q4") is None
     (cache_dir / "q4.json").write_text(json.dumps({"text": "Cluster 0: Saved | x"}))
     assert llm.load_cached("q4").text == "Cluster 0: Saved | x"
+
+
+def test_clean_removes_em_and_en_dashes():
+    from debtapp.llm import _clean
+    assert _clean("Store card \u2013 29.9% rate \u2014 gone") == "Store card, 29.9% rate, gone"
+    assert _clean("5\u20137 months") == "5-7 months"

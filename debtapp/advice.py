@@ -1,9 +1,13 @@
 """Turn a computed payoff comparison into the plan text.
 
 plan.py does the math. This module formats the results as facts, asks
-Groq to write the plan from them, and checks that every number in the
-reply was one of ours. Anything else, or Groq being down, falls back to
-a fixed template built from the same facts.
+Groq to write the plan from them, and rejects a reply that contains a
+number we did not compute. A rejected reply, or Groq being down, falls
+back to a fixed template built from the same facts.
+
+The check is on the numbers only. It cannot tell whether the sentence
+around a number is right, which is why the page shows the Python-built
+cards and table next to the text.
 """
 
 import re
@@ -17,6 +21,11 @@ METHODS = {
 }
 SMALL_COUNTS = set(range(13))  # "the 2 cards", "3 debts": fine without being a fact
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# What follows a number decides what kind of claim it is: "$5", "5%" and "5 months"
+# are three different statements, and "5" alone is only a count.
+_UNIT_AFTER = re.compile(r"[\s\u2011-]*(%|percent|dollars?|months?|years?|yrs?|mos?)(?![a-z])", re.I)
+HOW_ORDER_WORKS = ("every extra dollar goes to the first debt on the list that still has a balance; "
+                   "a debt lower on the list can finish earlier on its minimum payment alone")
 
 
 def fmt_money(x: float) -> str:
@@ -55,6 +64,7 @@ def plan_facts(comp: Comparison, budget: float, situation: dict[str, str]) -> di
     facts["recommended method"] = METHODS[comp.best]
     facts["pay in this order"] = "; ".join(
         f"{n} ({rates[n]:g}% rate, gone after {fmt_months(plan.payoff_month[n])})" for n in _order(plan, debts))
+    facts["how the order works"] = HOW_ORDER_WORKS
     facts["this month"] = "; ".join(f"{n} {fmt_money(p)}" for n, p in plan.first_month.items())
     facts["minimums only: debt-free in"] = fmt_months(mins.months)
     facts["minimums only: total interest"] = _interest(mins)
@@ -80,7 +90,10 @@ def plan_facts(comp: Comparison, budget: float, situation: dict[str, str]) -> di
 
 
 def _order(plan: PayoffResult, debts: dict[str, float]) -> list[str]:
-    return plan.order + [n for n in debts if n not in plan.order]
+    """Debts in the order the extra money targets them, which is what 'pay in
+    this order' means. (The order they finish in can differ.)"""
+    first = plan.target_order or plan.order
+    return first + [n for n in debts if n not in first]
 
 
 def _warnings(comp: Comparison, debts: dict[str, float], rates: dict[str, float]) -> list[str]:
@@ -98,12 +111,42 @@ def _warnings(comp: Comparison, debts: dict[str, float], rates: dict[str, float]
     return out
 
 
-def numbers_ok(text: str, facts: dict[str, str]) -> bool:
-    """True when every number in text is one we supplied (or a small count)."""
-    allowed = set(SMALL_COUNTS)
+def numbers_ok(text: str, facts: dict[str, str], names: tuple[str, ...] | list[str] = ()) -> bool:
+    """True when every number in text is one we supplied, with the same unit.
+
+    "7 months" in the facts does not make "$7" or "7%" acceptable: a number
+    must match a supplied number of the same kind (dollars, percent, time or
+    plain). The one exception is a plain count from 0 to 12 ("the 2 cards").
+
+    names: the debt names. They are typed by the user, so digits inside them
+    ("Card 9000") are removed first and never count as supplied numbers.
+    """
+    allowed = set()
     for item in list(facts) + list(facts.values()):
-        allowed |= {_num(t) for t in NUMBER.findall(item)}
-    return all(_num(t) in allowed for t in NUMBER.findall(text))
+        allowed |= set(_numbers(_without(item, names)))
+    return all(found in allowed or (found[1] == "plain" and found[0] in SMALL_COUNTS)
+               for found in _numbers(_without(text, names)))
+
+
+def _numbers(text: str):
+    """(value, kind) for every number in text; kind is $, %, time or plain."""
+    for m in NUMBER.finditer(text):
+        unit = _UNIT_AFTER.match(text, m.end())
+        word = unit.group(1).lower() if unit else ""
+        if text[max(m.start() - 1, 0):m.start()] == "$" or word.startswith("dollar"):
+            kind = "$"
+        elif word in ("%", "percent"):
+            kind = "%"
+        else:
+            kind = "time" if word else "plain"
+        yield _num(m.group()), kind
+
+
+def _without(text: str, names) -> str:
+    """text with each debt name blanked out, longest first, whole names only."""
+    for name in sorted(names, key=len, reverse=True):
+        text = re.sub(r"(?<![\w$.,])" + re.escape(name) + r"(?![\w%.,]*\w)", " ", text)
+    return text
 
 
 def _num(token: str) -> float:
@@ -118,7 +161,8 @@ def template_plan(facts: dict[str, str]) -> str:
     lines += [f"- **Total debt:** {facts['total debt']} across {facts['number of debts']} debts. "
               f"You can put {facts['monthly budget for debt']} a month toward it; the minimums add up to "
               f"{facts['sum of minimum payments']}.", ""]
-    lines += ["### The plan", f"Use the {facts['recommended method']}. Pay in this order: {facts['pay in this order']}."]
+    lines += ["### The plan", f"Use the {facts['recommended method']}. Pay in this order: {facts['pay in this order']}.",
+              "", f"{HOW_ORDER_WORKS[0].upper() + HOW_ORDER_WORKS[1:]}."]
     if "other method" in facts:
         lines.append(f"For comparison, {facts['other method']}.")
     lines += ["", "### This month", facts["this month"] + ".", ""]
@@ -169,7 +213,7 @@ def with_three_ways(text: str, facts: dict[str, str]) -> str:
 
 _PLAN_KEYS = {
     "total debt", "number of debts", "monthly budget for debt", "sum of minimum payments", "recommended method",
-    "pay in this order", "this month", "minimums only: debt-free in", "minimums only: total interest",
+    "pay in this order", "how the order works", "this month", "minimums only: debt-free in", "minimums only: total interest",
     "your plan: debt-free in", "your plan: total interest", "with $100 more: monthly budget",
     "with $100 more: debt-free in", "with $100 more: total interest", "$100 more a month: time saved",
     "$100 more a month: interest saved", "your plan vs minimums only: interest saved",
@@ -180,11 +224,12 @@ _PLAN_KEYS = {
 ATTEMPTS = 2  # one retry: a second draft usually passes when the first slips
 
 
-def write_plan(facts: dict[str, str], client=None) -> llm.LLMResult:
-    """Groq's plan if every number checks out, else the template. Never cached."""
+def write_plan(facts: dict[str, str], client=None, names: tuple[str, ...] | list[str] = ()) -> llm.LLMResult:
+    """Groq's plan if every number checks out, else the template. Never cached.
+    names: the debt names, so digits typed into a name are not treated as our numbers."""
     for _ in range(ATTEMPTS):
         res = llm.generate(llm.build_plan_prompt(facts), cache_key=None, client=client,
                            system=llm.PLAN_SYSTEM_PROMPT, max_tokens=4096)
-        if res.source == "live" and numbers_ok(res.text, facts) and "Not financial advice" in res.text:
+        if res.source == "live" and numbers_ok(res.text, facts, names) and "Not financial advice" in res.text:
             return llm.LLMResult(with_three_ways(res.text, facts), "live")
     return llm.LLMResult(template_plan(facts), "template")

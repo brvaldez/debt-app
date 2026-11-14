@@ -62,7 +62,7 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
 
 /* Two-plan cards on "Where do you stand?": three metrics share one card */
 .st-key-panel_cheapest [data-testid="stMetricValue"],
-.st-key-panel_fastest_wins [data-testid="stMetricValue"] { font-size: 1.45rem; }
+.st-key-panel_first_win [data-testid="stMetricValue"] { font-size: 1.45rem; }
 
 /* Callouts */
 .callout { margin: .4rem 0 .6rem; padding: .85rem 1rem;

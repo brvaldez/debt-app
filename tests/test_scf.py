@@ -40,7 +40,14 @@ def tiny_scf():
 
 
 def test_weighted_percentile_basic():
-    assert weighted_percentile_of(np.array([1, 2, 3]), np.array([1, 1, 2]), 2) == 50.0
+    # Strictly below: only the value 1 (weight 1 of 4) is under 2.
+    assert weighted_percentile_of(np.array([1, 2, 3]), np.array([1, 1, 2]), 2) == 25.0
+    assert weighted_percentile_of(np.array([1, 2, 3]), np.array([1, 1, 2]), 2.5) == 50.0
+
+
+def test_weighted_percentile_ties_do_not_count_as_lower():
+    # Three households owe nothing: someone who also owes nothing is ahead of nobody.
+    assert weighted_percentile_of(np.array([0, 0, 0, 500]), np.array([1, 1, 1, 1]), 0) == 0.0
 
 
 def test_weighted_percentile_above_max_is_100():
@@ -48,7 +55,7 @@ def test_weighted_percentile_above_max_is_100():
 
 
 def test_weighted_percentile_ignores_nan():
-    assert weighted_percentile_of(np.array([1, np.nan, 3]), np.array([1, 5, 1]), 1) == 50.0
+    assert weighted_percentile_of(np.array([1, np.nan, 3]), np.array([1, 5, 1]), 2) == 50.0
 
 
 def test_age_to_agecl_edges():
@@ -58,8 +65,8 @@ def test_age_to_agecl_edges():
 def test_peer_percentiles_zero_income_returns_none(tiny_scf):
     out = peer_percentiles(tiny_scf, age=30, income=0, ccbal=1000, total_debt=20000)
     assert out["debt_to_income"] is None
-    assert out["credit_card"] == 50.0
-    assert out["total_debt"] == 50.0
+    assert out["credit_card"] == 25.0  # only the $0 household is strictly below $1,000
+    assert out["total_debt"] == 25.0
 
 
 def test_peer_percentiles_huge_ratio(tiny_scf):

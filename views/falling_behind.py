@@ -20,7 +20,8 @@ late = data.get_national_delinq()
 ui.page_header(
     "Are more people falling behind?",
     "Question 2 · Delinquency",
-    "It depends on who you ask. Two respected measures of card delinquency tell different stories.",
+    "It depends on the measure. Two respected measures of card delinquency count different things "
+    "and tell different stories.",
 )
 
 ny = peak_and_now(late["cc"])
@@ -63,21 +64,26 @@ with ui.panel("Long-run signal", "Share of each debt type that is 90+ days late"
         fig.update_layout(height=420, yaxis_title="% of balance 90+ days late")
         st.plotly_chart(fig, width="stretch")
         st.caption("Open circles mark outlier quarters: a jump more than 3 standard deviations from the usual "
-                   "quarter-to-quarter change.")
+                   "quarter-to-quarter change."
+                   + (" The student loan outliers are policy events, not sudden changes in borrowers: the 2020 "
+                      "payment pause, the 2022 reset that marked defaulted loans current, and late loans returning "
+                      "to credit reports in 2025." if "student_loan" in picked else ""))
 
 # Chart 2: the two measures side by side.
-ui.section("Two measures", "Two measures of card delinquency", "Same question, two data sources, different answers")
+ui.section("Two measures", "Two measures of card delinquency",
+           "Different definitions: balances 90+ days late at every lender vs. loans 30+ days late at banks")
 left, right = st.columns(2, gap="medium")
-for col, series, kicker, title, src, color in [
-    (left, late["cc"], "NY Fed measure", "Card balances 90+ days late", "NY Fed / Equifax", COLORS["risk"]),
+# `dec`: decimals, matching each measure's KPI card above.
+for col, series, kicker, title, src, color, dec in [
+    (left, late["cc"], "NY Fed measure", "Card balances 90+ days late", "NY Fed / Equifax", COLORS["risk"], 1),
     (right, fred["DRCCLACBS"].dropna(), "Bank measure", "Card loans 30+ days late", "FRED (DRCCLACBS)",
-     COLORS["primary"]),
+     COLORS["primary"], 2),
 ]:
     pn = peak_and_now(series)
     fig = go.Figure(go.Scatter(x=series.index, y=series, mode="lines", showlegend=False, name=title,
                                line={"color": color, "width": 2.5}))
     fig.add_scatter(x=[pn["peak_date"], pn["now_date"]], y=[pn["peak"], pn["now"]], mode="markers+text",
-                    text=[f"peak {pn['peak']:.1f}%", f"now {pn['now']:.1f}%"], textposition="top center",
+                    text=[f"peak {pn['peak']:.{dec}f}%", f"now {pn['now']:.{dec}f}%"], textposition="top center",
                     marker={"size": 9, "color": [COLORS["slate"], COLORS["accent"]]}, showlegend=False)
     add_event_shading(fig, labels=False)
     add_source(fig, src)
@@ -87,6 +93,8 @@ for col, series, kicker, title, src, color in [
 
 ui.callout(
     "Why they disagree",
+    "They do not count the same thing. The NY Fed number is the share of card balances 90 or more days late "
+    "at every lender; the bank number is the share of card loans 30 or more days late at commercial banks. "
     f"The NY Fed number is at <b>{ny['pct_of_peak']:.0f}% of its worst level</b>; the bank number is at "
     f"<b>{bank['pct_of_peak']:.0f}% of its worst</b>. Banks charge off bad card loans after about six "
     "months, so seriously late balances leave their books and the rate resets. The NY Fed counts every "
@@ -102,15 +110,19 @@ with ui.panel("Co-movement", "What moves together?", "Correlation between delinq
     ).dropna()
     labels = {**TYPES, "DRCCLACBS": "Bank card late", "UNRATE": "Unemployment",
               "TERMCBCCALLNS": "Card rate", "TDSP": "Debt payments / income"}
-    corr = correlation_matrix(joined, list(joined.columns)).rename(index=labels, columns=labels)
+    basis = st.segmented_control("Correlate", ["Levels", "Quarterly changes"], default="Levels",
+                                 key="corr_basis", label_visibility="collapsed") or "Levels"
+    used = joined if basis == "Levels" else joined.diff().dropna()
+    corr = correlation_matrix(used, list(used.columns)).rename(index=labels, columns=labels)
     fig = px.imshow(corr, text_auto=".2f", zmin=-1, zmax=1, aspect="auto",
                     color_continuous_scale=[COLORS["primary"], "#FFFFFF", COLORS["risk"]])
     fig.update_layout(height=520, hovermode="closest", coloraxis_colorbar={"title": "r"},
                       margin={"l": 170, "b": 120, "t": 24}, xaxis_tickangle=-35)
     st.plotly_chart(fig, width="stretch")
-    st.caption(f"Pearson correlation over {len(joined)} quarters ({ui.quarter_label(joined.index[0])} to "
-               f"{ui.quarter_label(joined.index[-1])}). Red means the two rise together, blue means one rises "
-               "as the other falls. Source: NY Fed, FRED.")
+    st.caption(f"Pearson correlation over {len(used)} quarters ({ui.quarter_label(used.index[0])} to "
+               f"{ui.quarter_label(used.index[-1])}). Red means the two rise together, blue means one rises "
+               "as the other falls. Levels that drift the same way for years correlate strongly even when "
+               "unrelated; quarterly changes are the stricter test. Source: NY Fed, FRED.")
 
 ui.data_quality(late[list(TYPES)], TYPES)
 

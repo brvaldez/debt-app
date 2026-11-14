@@ -62,12 +62,18 @@ def get_scf() -> pd.DataFrame:
 
 
 def data_as_of() -> str:
-    """'Data through 2026Q2 · downloaded 2026-11-13' for the page footers."""
+    """Latest period of each source, then the download date, for the page footers.
+
+    The sources end at different times, so each gets its own date:
+    'Data through 2026Q2 (NY Fed national) · states Q4 2025 · SCF 2025 · downloaded 2026-11-13'.
+    """
     last = get_national_debt().index[-1]
     quarter = f"{last.year}Q{(last.month - 1) // 3 + 1}"
+    state_year = int(get_state_panel().index.get_level_values("year").max())
     try:
         downloaded = json.loads(FETCH_INFO.read_text())["downloaded"]
     except (OSError, ValueError, KeyError):
         newest = max(p.stat().st_mtime for p in (RAW_DIR / "fred").glob("*.csv"))
         downloaded = date.fromtimestamp(newest).isoformat()
-    return f"Data through {quarter} · downloaded {downloaded}"
+    return (f"Data through {quarter} (NY Fed national) · states Q4 {state_year} · SCF 2025 · "
+            f"downloaded {downloaded}")

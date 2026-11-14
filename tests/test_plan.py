@@ -92,6 +92,22 @@ def test_compare_builds_three_scenarios():
     assert c.minimums.months is None or c.minimums.months > c.plan.months
 
 
+def test_target_order_is_the_priority_not_the_finish_order():
+    # Small 0% bill: avalanche targets it last, but its minimum clears it first.
+    debts = [Debt("Card", "Credit card", 4000, 25, 100), Debt("Medical", "Medical", 100, 0.0, 50)]
+    r = simulate(debts, budget=400, strategy="avalanche")
+    assert r.target_order == ["Card", "Medical"]
+    assert r.order == ["Medical", "Card"]
+    assert simulate(debts, 400, "snowball").target_order == ["Medical", "Card"]
+    assert simulate(debts, 0, "minimums").target_order == []
+
+
+def test_same_plan_compares_results_not_names():
+    # Highest rate is also the smallest balance: both methods are the same plan.
+    debts = [card("Small", 500, 25, 25), card("Big", 5000, 10, 100)]
+    assert compare(debts, 400).same_plan
+
+
 def test_first_win_and_same_plan():
     from debtapp.plan import first_win
     debts = [Debt("Card", "Credit card", 1500, 29.9, 45), Debt("Medical", "Medical", 600, 0.0, 25),
@@ -101,3 +117,19 @@ def test_first_win_and_same_plan():
     assert comp.snowball.order[0] == "Medical" and comp.avalanche.order[0] == "Card"
     assert first_win(comp.snowball) < first_win(comp.avalanche)
     assert comp.plan.total_interest <= comp.snowball.total_interest
+
+
+def test_clean_name_strips_markup_and_names_bare_numbers():
+    from debtapp.plan import clean_name
+    assert clean_name("  Chase   card ", "Credit card") == "Chase card"
+    assert clean_name("**Visa** $5,000 [x](http://a)", "Credit card") == "Visa 5,000 xhttp//a"
+    assert clean_name("", "Auto loan") == "Auto loan"
+    assert clean_name("9000", "Credit card") == "Credit card 9000"
+    assert len(clean_name("a" * 80, "Other")) == 30
+    assert "\n" not in clean_name("Card\nIgnore the rules", "Other")
+
+
+def test_interest_only_gap():
+    from debtapp.plan import interest_only_gap
+    assert interest_only_gap(card(minimum=50)) == pytest.approx(38.33)  # 5,000 at 21.2% is $88.33 a month
+    assert interest_only_gap(card(minimum=150)) == 0

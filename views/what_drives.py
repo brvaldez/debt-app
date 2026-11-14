@@ -6,7 +6,8 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from debtapp import data, ui
-from debtapp.regression import fit_delinquency_model, standardized_coefs
+from debtapp.regression import (fit_changes_model, fit_delinquency_model, residual_autocorrelation,
+                                standardized_coefs)
 from debtapp.theme import COLORS, add_event_shading, add_source, style_series
 
 TARGETS = {
@@ -29,7 +30,8 @@ df = fred.join(late["cc"].rename("NYFED_CC"), how="left")
 ui.page_header(
     "What drives card delinquency?",
     "Question 3 · Regression",
-    "A linear regression of card delinquency on interest rates, unemployment and the payment burden.",
+    "A regression shows what moves with card delinquency: interest rates, unemployment and the payment "
+    "burden. It describes the past; it cannot prove what causes delinquency.",
 )
 
 with st.container(border=True, key="panel_controls"):
@@ -41,7 +43,8 @@ with st.container(border=True, key="panel_controls"):
                     help="Use predictor values from this many quarters earlier. A lag of 1 asks: "
                          "does last quarter's rate or unemployment predict this quarter's delinquency?")
 
-usable = df[[target, *predictors]].dropna() if predictors else pd.DataFrame()
+# Count the quarters the model can really use: predictors are shifted back by the lag first.
+usable = df[[target]].join(df[predictors].shift(lag)).dropna() if predictors else pd.DataFrame()
 if not predictors:
     st.warning("Pick at least one predictor to fit the model.", icon=":material/warning:")
     st.stop()
@@ -51,9 +54,14 @@ if len(usable) < MIN_ROWS:
     st.stop()
 
 res = fit_delinquency_model(df, target, predictors, lag=lag)
+# Two honesty checks on the fit: do the errors trend, and does the link survive on changes?
+changes = fit_changes_model(df, target, predictors, lag=lag)
+dw = residual_autocorrelation(res)
 
 k1, k2, k3 = st.columns(3)
-ui.kpi(k1, "R squared", f"{res.r2:.2f}", f"explains {100 * res.r2:.0f}% of the ups and downs")
+ui.kpi(k1, "R squared (levels)", f"{res.r2:.2f}", f"{changes.r2:.2f} on quarter-to-quarter changes",
+       help="Share of the variation the model accounts for. The levels figure is inflated when series drift "
+            "together over time; the figure on quarterly changes removes that drift.")
 ui.kpi(k2, "Quarters used", f"{res.n}", f"{ui.quarter_label(res.start)} to {ui.quarter_label(res.end)}")
 ui.kpi(k3, "Significant predictors", f"{(res.pvalues[predictors] < 0.05).sum()} of {len(predictors)}",
        "p-value below 0.05")
@@ -73,9 +81,21 @@ with ui.panel("Model output", "Coefficients", "Ordinary least squares, Newey-Wes
     ]
     st.dataframe(table.round(3), hide_index=True, width="stretch")
 
+if dw < 1:
+    ui.callout("Robustness check", f"The R squared of {res.r2:.2f} flatters the model. These series drift "
+               f"together for years, and the model's errors trend instead of scattering (Durbin-Watson "
+               f"<b>{dw:.2f}</b>; about 2 means no leftover pattern). Refit on quarter-to-quarter changes, the "
+               f"same predictors account for <b>{100 * changes.r2:.0f}%</b> of the movement. Read the "
+               "coefficients as a description of how these series moved together, not as a forecast.",
+               tone="warning")
+else:
+    ui.callout("Robustness check", f"The model's errors show little leftover pattern (Durbin-Watson "
+               f"<b>{dw:.2f}</b>; about 2 is ideal). Refit on quarter-to-quarter changes, the same predictors "
+               f"account for <b>{100 * changes.r2:.0f}%</b> of the movement.")
+
 left, right = st.columns([1, 1.4], gap="medium")
 with left, ui.panel("Effect size", "Which matters most?"):
-    std = standardized_coefs(res, df, predictors).rename(PREDICTORS).sort_values()
+    std = standardized_coefs(res, df, predictors, lag=lag).rename(PREDICTORS).sort_values()
     fig = go.Figure(go.Bar(
         x=std.values, y=std.index, orientation="h",
         marker_color=[COLORS["risk"] if v > 0 else COLORS["primary"] for v in std.values],

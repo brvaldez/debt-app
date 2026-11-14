@@ -41,10 +41,12 @@ def load_fred(
     ids: list[str],
     api_key: str | None,
     cache_dir: Path,
-    refresh: bool = False,
     session: requests.Session | None = None,
 ) -> tuple[pd.DataFrame, str]:
-    """Load several series, live when possible, else from cache_dir.
+    """Load several series: from the API when a key is given, else from cache_dir.
+
+    The app passes no key, so it only ever reads the saved CSVs;
+    scripts/fetch_data.py passes one to download and save them.
 
     Returns a wide DataFrame (one column per id) and a status string:
     "live" when every series came from the API, otherwise

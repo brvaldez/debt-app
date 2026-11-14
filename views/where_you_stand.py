@@ -13,7 +13,7 @@ import streamlit as st
 from debtapp import data, ui
 from debtapp.advice import fmt_money, fmt_months, plan_facts, write_plan
 from debtapp.config import AGECL_LABELS
-from debtapp.plan import Debt, check_inputs, compare, first_win
+from debtapp.plan import MAX_MONTHS, Debt, check_inputs, clean_name, compare, first_win, interest_only_gap
 from debtapp.scf import age_to_agecl, peer_percentiles, weighted_share
 from debtapp.theme import COLORS
 
@@ -37,7 +37,8 @@ EXAMPLE = pd.DataFrame([
     # Small, interest-free: snowball pays it first, avalanche last, so the two plans differ.
     {"Name": "Medical bill", "Type": "Medical", "Balance ($)": 600, "Rate (APR %)": 0.0, "Minimum ($/month)": 25},
 ])
-BUTTON = "Find my cheapest and fastest plans"
+BUTTON = "Compare my payoff plans"
+CHEAP, QUICK = "Cheapest", "Quickest first win"
 
 
 def short_months(m: int | None) -> str:
@@ -52,8 +53,8 @@ STRATEGY = {"avalanche": "Avalanche: highest rate first", "snowball": "Snowball:
 ui.page_header(
     "Where do you stand?",
     "Your turn",
-    "List your debts and what you can pay each month. You get a payoff plan, and a comparison with "
-    "4,360 surveyed US households your age and with your state.",
+    "List your debts and what you can pay each month. You get a payoff plan, a comparison with households "
+    "in your age group (2025 Survey of Consumer Finances), and your state's card delinquency next to the US.",
 )
 ui.data_status(data.data_as_of())
 st.info(f"{ui.DISCLAIMER} Pressing the button sends your numbers (no name) to Groq to write your plan. "
@@ -85,25 +86,31 @@ with st.form("profile"):
     submitted = st.form_submit_button(BUTTON, icon=":material/compare_arrows:", key="submit", type="primary")
 
 
-def to_debts(df: pd.DataFrame) -> list[Debt]:
-    """Rows with a balance become Debts; blank names get the type, repeats get a number."""
-    debts, seen = [], {}
-    for _, row in df.fillna({"Name": "", "Rate (APR %)": 0, "Minimum ($/month)": 0}).iterrows():
+def to_debts(df: pd.DataFrame) -> tuple[list[Debt], list[str]]:
+    """Rows with a balance become Debts; names are cleaned, blank ones get the type, repeats a number.
+
+    Also returns the names whose rate was left blank: the plan treats those as 0%, and the page says so.
+    """
+    debts, no_rate, seen = [], [], {}
+    for _, row in df.fillna({"Name": "", "Minimum ($/month)": 0}).iterrows():
         balance = float(row.get("Balance ($)") or 0)
         if balance <= 0:
             continue
-        name = str(row["Name"]).strip() or str(row.get("Type") or "Debt")
+        kind = str(row.get("Type") or "Other")
+        name = clean_name(row["Name"], kind)
         seen[name] = seen.get(name, 0) + 1
         if seen[name] > 1:
             name = f"{name} ({seen[name]})"
-        debts.append(Debt(name, str(row.get("Type") or "Other"), balance,
-                          float(row["Rate (APR %)"]), float(row["Minimum ($/month)"])))
-    return debts
+        if pd.isna(row["Rate (APR %)"]):
+            no_rate.append(name)
+        debts.append(Debt(name, kind, balance, float(row["Rate (APR %)"] if pd.notna(row["Rate (APR %)"]) else 0),
+                          float(row["Minimum ($/month)"])))
+    return debts, no_rate
 
 
 if submitted:
     st.session_state.pop("my_plan", None)
-    debts = to_debts(table)
+    debts, no_rate = to_debts(table)
     problems = check_inputs(debts, budget)
     if problems:
         for p in problems:
@@ -130,9 +137,14 @@ if submitted:
     }
     comp = compare(debts, budget)
     with st.spinner("Building your plan..."):
-        result = write_plan(plan_facts(comp, budget, situation))
+        # Debt names go along so a digit inside a name ("Card 9000") is not read as a number.
+        result = write_plan(plan_facts(comp, budget, situation), names=[d.name for d in debts])
+    notes = [f"**{n}**: no rate entered, so the plan treats it as 0% interest. Add the APR for a real answer."
+             for n in no_rate]
+    notes += [f"**{d.name}**: the ${d.minimum:,.0f} minimum is ${interest_only_gap(d):,.0f} short of one month's "
+              f"interest, so on minimums alone this debt grows." for d in debts if interest_only_gap(d) > 0]
     st.session_state["my_plan"] = {"comp": comp, "result": result, "group": group, "age_label": age_label,
-                                   "dti": None if income <= 0 else total / income}
+                                   "dti": None if income <= 0 else total / income, "notes": notes}
 
 if "my_plan" not in st.session_state:
     st.caption(f"Press **{BUTTON}** to see your plans.")
@@ -140,28 +152,35 @@ if "my_plan" not in st.session_state:
 
 mine = st.session_state["my_plan"]
 comp, result = mine["comp"], mine["result"]
+for note in mine["notes"]:
+    st.warning(note, icon=":material/warning:")
 
 # The two plans side by side, straight from Python.
-cheap, quick = comp.plan, comp.snowball
+# "Quickest first win" is whichever method clears one debt soonest (snowball on a tie).
+cheap = comp.plan
+quick = min((comp.snowball, comp.avalanche), key=lambda r: first_win(r) or MAX_MONTHS)
 ui.section("Your result", "Two ways to pay it off",
-           "Same monthly budget. Cheapest pays the least interest; fastest wins clears a debt soonest.")
+           "Same monthly budget. Cheapest pays the least interest. Quickest first win clears one debt soonest, "
+           "which can cost more interest and take longer overall.")
 cols = st.columns(2, gap="medium")
-for col, kicker, res in [(cols[0], "Cheapest", cheap), (cols[1], "Fastest wins", quick)]:
-    with col, ui.panel(kicker, STRATEGY[res.strategy], key=kicker.lower().replace(" ", "_")):
+for col, kicker, key, res in [(cols[0], CHEAP, "cheapest", cheap), (cols[1], QUICK, "first_win", quick)]:
+    with col, ui.panel(kicker, STRATEGY[res.strategy], key=key):
         a, b, c = st.columns(3)
         a.metric("Debt-free in", short_months(res.months), help=fmt_months(res.months))
         b.metric("Total interest", fmt_money(res.total_interest) if res.months else "never paid off")
         c.metric("First debt gone", short_months(first_win(res)), help=fmt_months(first_win(res)))
+        # Listed in the order the extra money goes, which is the order to act on.
         st.markdown("\n".join(f"{i}. **{n}**, gone after {fmt_months(res.payoff_month[n])}"
-                              for i, n in enumerate(res.order + [n for n in res.payoff_month if n not in res.order],
-                                                    start=1)))
+                              for i, n in enumerate(res.target_order or list(res.payoff_month), start=1)))
+        st.caption("Extra money goes to the first debt on the list that still has a balance. A debt lower down "
+                   "can still finish earlier on its minimum payment alone.")
         if comp.same_plan or cheap is quick:
-            st.caption("With your debts the cheapest plan is also the fastest-wins plan.")
-        elif kicker == "Cheapest" and quick.months and cheap.months \
+            st.caption("With your debts the cheapest plan also gives the quickest first win.")
+        elif kicker == CHEAP and quick.months and cheap.months \
                 and quick.total_interest - cheap.total_interest >= 1:
             ui.callout("Why pick it", f"Saves <b>{fmt_money(quick.total_interest - cheap.total_interest)}</b> "
-                                      "in interest compared with fastest wins.")
-        elif kicker == "Fastest wins" and first_win(quick) and first_win(cheap) \
+                                      "in interest compared with quickest first win.")
+        elif kicker == QUICK and first_win(quick) and first_win(cheap) \
                 and first_win(cheap) > first_win(quick):
             ui.callout("Why pick it", f"Your first debt is gone <b>{fmt_months(first_win(cheap) - first_win(quick))}"
                                       "</b> sooner, which can keep you going.")
@@ -175,8 +194,9 @@ with st.container(border=True, key="panel_plan"):
     # Plan sections are '###' headings; shrink them so they sit under the panel title.
     st.markdown(result.text.replace("### ", "##### "))
     st.caption(
-        "Written by Groq (openai/gpt-oss-120b) from numbers computed in Python; every number in it was "
-        "checked against them." if result.source == "live" else
+        "Written by Groq (openai/gpt-oss-120b) from numbers computed in Python. The app rejects any draft "
+        "that contains a number it did not compute; it cannot check the wording around the numbers, so "
+        "the cards above are the reference." if result.source == "live" else
         "Built-in template: Groq was unavailable or its draft used a number the app did not compute."
     )
 st.caption("Minimum payments are held fixed. Real card minimums shrink as the balance falls, so paying only "
@@ -185,9 +205,9 @@ st.caption("Minimum payments are held fixed. Real card minimums shrink as the ba
 # Supporting visuals only, no repeated numbers.
 left, right = st.columns(2, gap="medium")
 with left, ui.panel("Your plan", "Your balances under each plan"):
-    view = st.segmented_control("Plan", ["Cheapest", "Fastest wins"], default="Cheapest", key="plan_view",
-                                label_visibility="collapsed") or "Cheapest"
-    bal = (cheap if view == "Cheapest" else quick).balances
+    view = st.segmented_control("Plan", [CHEAP, QUICK], default=CHEAP, key="plan_view",
+                                label_visibility="collapsed") or CHEAP
+    bal = (cheap if view == CHEAP else quick).balances
     fig = go.Figure()
     for name in bal.columns:
         fig.add_scatter(x=bal.index, y=bal[name], name=name, stackgroup="one", mode="lines", line_width=0.5)
@@ -214,5 +234,10 @@ with right, ui.panel("Peers", "Debt-to-income vs. people your age", key="peers")
                           hovermode="closest", bargap=0.05, xaxis_title="Total debt / annual income (top 1% clipped)",
                           yaxis_title="% of households")
         st.plotly_chart(fig, width="stretch")
+    st.caption(f"Peers are the {AGECL_LABELS[mine['group']].lower()} households in the 2025 Survey of Consumer "
+               "Finances (4,360 households across all ages, weighted to the US). The survey has no state "
+               "field, so the state comparison in your plan uses NY Fed data instead. Its card figure is the "
+               "balance left after the last payment: if you pay your card in full each month, compare with "
+               "$0, not your statement balance.")
 
 ui.footer()

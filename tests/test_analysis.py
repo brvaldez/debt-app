@@ -64,3 +64,11 @@ def test_real_debt_below_2008_on_saved_data():
     debt, fred = data.get_national_debt(), data.get_fred()
     real = to_real(debt[["total"]], fred["CPIAUCSL"])["total"]
     assert real.iloc[-1] < real.loc["2008-07-01"]
+
+
+def test_record_status_follows_the_latest_value():
+    from debtapp.analysis import record_status
+    idx = pd.date_range("2020-01-01", periods=4, freq="QS")
+    assert record_status(pd.Series([1, 2, 3, 4.0], index=idx)) == "at"
+    assert record_status(pd.Series([1, 2, 4, 3.95], index=idx)) == "near"
+    assert record_status(pd.Series([1, 4, 3, 2.0], index=idx)) == "below"

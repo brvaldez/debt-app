@@ -6,7 +6,8 @@ whatever is left of the budget goes to the target debt (then the next,
 once the target is paid off), so freed-up payments roll over.
 """
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -33,6 +34,10 @@ class PayoffResult:
     order: list[str]  # debts in the order they reach zero
     first_month: dict[str, float]  # payment to each debt in month 1
     balances: pd.DataFrame  # row = month (0 = today), column = debt
+    # Debts in the order the extra money targets them (empty for "minimums").
+    # Not the same as `order`: a debt low on this list can still finish early
+    # on its minimum payment alone.
+    target_order: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -51,8 +56,29 @@ class Comparison:
 
     @property
     def same_plan(self) -> bool:
-        """True when avalanche and snowball pay the debts off in the same order."""
-        return self.avalanche.order == self.snowball.order
+        """True when avalanche and snowball give the same result: every debt
+        is gone in the same month and the interest is the same to the cent."""
+        a, s = self.avalanche, self.snowball
+        return a.payoff_month == s.payoff_month and abs(a.total_interest - s.total_interest) < 0.01
+
+
+def clean_name(raw: str, kind: str, max_len: int = 30) -> str:
+    """A debt label safe to show and to send to the LLM.
+
+    Keeps letters, digits, spaces and a few plain marks; drops markdown and
+    control characters; caps the length. A label with no letter (blank, or
+    just "9000") gets the debt type in front so it never reads as a number.
+    """
+    name = re.sub(r"[^\w .,&'/+-]|_", "", str(raw))
+    name = re.sub(r"\s+", " ", name).strip()[:max_len].strip()
+    if not re.search(r"[^\W\d]", name):
+        name = f"{kind} {name}".strip()
+    return name
+
+
+def interest_only_gap(d: Debt) -> float:
+    """How far the minimum payment falls short of one month's interest (0 if it covers it)."""
+    return max(0.0, round(d.balance * d.apr / 1200 - d.minimum, 2))
 
 
 def first_win(r: PayoffResult) -> int | None:
@@ -121,6 +147,7 @@ def simulate(debts: list[Debt], budget: float, strategy: str) -> PayoffResult:
         order=order,
         first_month=first_month,
         balances=pd.DataFrame(rows).round(2),
+        target_order=[] if strategy == "minimums" else priority,
     )
 
 

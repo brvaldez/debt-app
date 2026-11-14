@@ -10,15 +10,12 @@ LLM_CACHE_DIR = ROOT / "data" / "llm_cache"
 # Written by scripts/fetch_data.py: {"downloaded": "YYYY-MM-DD"}.
 FETCH_INFO = RAW_DIR / "fetch_info.json"
 
-# FRED series used by the app, ID -> short label for charts.
+# FRED series used by the app, ID -> short label for charts. Every series here is read by a page.
 FRED_SERIES: dict[str, str] = {
     "REVOLSL": "Revolving consumer credit ($M)",
-    "TOTALSL": "Total consumer credit ($M)",
     "TDSP": "Household debt service ratio (%)",
     "CDSP": "Consumer debt service ratio (%)",
     "DRCCLACBS": "Credit card delinquency rate, banks (%)",
-    "DRCLACBS": "Consumer loan delinquency rate, banks (%)",
-    "DRSFRMACBS": "Mortgage delinquency rate, banks (%)",
     "TERMCBCCALLNS": "Credit card interest rate (%)",
     "UNRATE": "Unemployment rate (%)",
     "FEDFUNDS": "Fed funds rate (%)",

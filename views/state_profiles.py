@@ -16,7 +16,10 @@ LABELS = {
     "mortgage_delinq": "Mortgage % late", "studentloan_delinq": "Student % late",
 }
 # Cluster 0 always has the highest card delinquency, so it gets the risk color.
-CLUSTER_COLORS = [COLORS[c] for c in ("risk", "accent", "primary", "teal", "slate", "violet", "secondary", "muted")]
+# Eight clearly different hues: k goes up to 8 and no two groups may look alike on the map.
+CLUSTER_COLORS = [COLORS[c] for c in ("risk", "accent", "primary", "teal", "violet", "slate")] + ["#46B5D8", "#8A5A3C"]
+# Federal student loan payments were paused and late loans went unreported in these snapshot years.
+PAUSE_YEARS = range(2020, 2025)
 
 panel = data.get_state_panel()
 us = data.get_state_us_total()
@@ -39,14 +42,19 @@ year = c1.selectbox(
     "Data year (NY Fed state snapshot)", years[::-1], index=0,
     help="Which year of NY Fed state data the groups are built from. Each year has, for every state, "
          "debt per person and the % of balances 90+ days late for cards, auto, mortgages and student "
-         "loans. Pick 2009 to see the financial crisis, 2025 for today.",
+         f"loans. Each year is a Q4 snapshot. Pick 2009 to see the financial crisis, {years[-1]} for the "
+         "latest.",
 )
 k = c2.slider("Number of groups (k)", 2, 8, 4,
               help="K-Means needs k chosen up front. The chart below helps pick it.")
 
 X = state_features(panel, year)
-if X.attrs["dropped"]:
-    st.caption(f"Left out for missing data in {year}: {', '.join(X.attrs['dropped'])}.")
+st.caption(f"{len(X)} places are grouped in {year}: states and DC"
+           + (", plus Puerto Rico (PR)." if "PR" in X.index else ".")
+           + (f" Left out for missing data: {', '.join(X.attrs['dropped'])}." if X.attrs["dropped"] else "")
+           + (f" In {year} federal student loan payments were paused and late loans were not reported, so the "
+              f"student loan late share ({us.loc[year, 'studentloan_delinq']:.1f}% nationally) says little about "
+              "borrowers that year." if year in PAUSE_YEARS else ""))
 
 labels, profiles = cluster_states(X, k)
 members = labels.groupby(labels).apply(lambda s: ", ".join(sorted(s.index)))
@@ -66,8 +74,10 @@ with ui.panel("Groups", "Profile of each group", "Average of each measure across
         column_config={c: st.column_config.NumberColumn(format="$%,.0f") for c in table if "$" in c}
         | {c: st.column_config.NumberColumn(format="%.1f%%") for c in table if "% late" in c},
     )
-    st.caption("Groups are ordered by card delinquency, highest first. "
-               + ("Names written by Groq (openai/gpt-oss-120b) from these averages." if named
+    st.caption("Groups are ordered by card delinquency, highest first. Dollar figures are per person with a "
+               "credit report (NY Fed), which is higher than per resident. "
+               + ("K-Means made the groups; the names are short labels written ahead of time by Groq "
+                  "(openai/gpt-oss-120b) from these averages." if named
                   else "No saved names for this year and k, so groups are numbered."))
 
 with ui.panel("Geography", f"The map, {year}", f"States grouped into {k} profiles by K-Means"):
@@ -129,12 +139,17 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
     fig.update_layout(height=320, hovermode="closest", margin={"t": 40})
     st.plotly_chart(fig, width="stretch")
     lo, hi = diag["silhouette"].min(), diag["silhouette"].max()
+    sizes = profiles["n_states"].astype(int).tolist()
+    alone = [s for c in profiles.index[profiles["n_states"] == 1] for s in labels.index[labels == c]]
     st.caption(
         f"The dotted line is the k you picked, not a result. Silhouette runs from -1 to 1 (higher means "
-        f"cleaner groups); here every k scores between {lo:.2f} and {hi:.2f}, so no k is clearly best and "
-        f"states blend into each other. k={best} scores highest this year. The default of 4 is chosen for "
-        "meaning: in 2025, 3 groups split the country in half plus DC, while 4 separates the "
-        "high-delinquency South from the Midwest. Features are standardized first."
+        f"cleaner groups); in {year} every k scores between {lo:.2f} and {hi:.2f}, so no k is clearly best "
+        f"and states blend into each other. k={best} scores highest in {year}. With k={k} the groups hold "
+        f"{', '.join(map(str, sizes))} places"
+        + (f"; {' and '.join(alone)} sit{'s' if len(alone) == 1 else ''} alone, which marks an outlier rather "
+           "than a pattern" if alone else "")
+        + ". The default of 4 is a judgment call for readable groups, not a statistical optimum. "
+        "Features are standardized first."
     )
 
 ui.data_status(data.data_as_of())

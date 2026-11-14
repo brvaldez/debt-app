@@ -35,14 +35,19 @@ def age_to_agecl(age: int) -> int:
 
 
 def weighted_percentile_of(values: np.ndarray, weights: np.ndarray, x: float) -> float:
-    """Percent of total weight whose value is <= x (0 to 100). NaN values ignored."""
+    """Percent of total weight whose value is strictly below x (0 to 100).
+
+    Strict, so the result reads as "this share of peers has less than you":
+    someone with no card balance is ahead of 0% of peers, not of everyone
+    else who also owes nothing. NaN values are ignored.
+    """
     values = np.asarray(values, dtype=float)
     weights = np.asarray(weights, dtype=float)
     ok = ~np.isnan(values)
     total = weights[ok].sum()
     if total == 0:
         return float("nan")
-    return float(100 * weights[ok][values[ok] <= x].sum() / total)
+    return float(100 * weights[ok][values[ok] < x].sum() / total)
 
 
 def peer_percentiles(

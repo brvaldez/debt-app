@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 import statsmodels.api as sm
+from statsmodels.stats.stattools import durbin_watson
 
 from debtapp.cleaning import common_window
 
@@ -54,11 +55,34 @@ def fit_delinquency_model(
 
 
 def standardized_coefs(
-    result: RegressionResult, df: pd.DataFrame, predictors: list[str]
+    result: RegressionResult, df: pd.DataFrame, predictors: list[str], lag: int = 0
 ) -> pd.Series:
-    """Effect of a 1 standard deviation move in each predictor, in target SDs."""
+    """Effect of a 1 standard deviation move in each predictor, in target SDs.
+
+    Pass the same `lag` the model was fitted with, so each predictor's SD is
+    measured on the values the model actually used.
+    """
     sd_y = result.actual.std()
-    window = df.loc[result.actual.index.min() : result.actual.index.max()]
+    used = df[predictors].shift(lag).loc[result.actual.index]
     return pd.Series(
-        {p: result.coef[p] * window[p].std() / sd_y for p in predictors}
+        {p: result.coef[p] * used[p].std() / sd_y for p in predictors}
     )
+
+
+def residual_autocorrelation(result: RegressionResult) -> float:
+    """Durbin-Watson statistic of the residuals: about 2 means no leftover
+    pattern; well under 1 means the errors trend, a warning that the fit in
+    levels overstates how much the predictors explain."""
+    return float(durbin_watson(result.actual - result.fitted))
+
+
+def fit_changes_model(
+    df: pd.DataFrame, target: str, predictors: list[str], lag: int = 0, hac_lags: int = 4
+) -> RegressionResult:
+    """The same model on quarter-to-quarter changes instead of levels.
+
+    Series that drift together for years give a high R-squared in levels
+    whether or not they are related. Changes remove the drift, so this is the
+    stricter test of whether the predictors move with delinquency.
+    """
+    return fit_delinquency_model(df[[target, *predictors]].diff(), target, predictors, lag, hac_lags)

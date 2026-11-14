@@ -1,6 +1,7 @@
 """Groq LLM calls with a disk cache and a fallback, so pages never break."""
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -9,15 +10,15 @@ import pandas as pd
 
 from debtapp.config import LLM_CACHE_DIR, get_secret
 
+log = logging.getLogger(__name__)
+
 DEFAULT_MODEL = "openai/gpt-oss-120b"
-FALLBACK_TEXT = (
-    "AI summary unavailable right now. The charts and numbers above are complete without it."
-)
+FALLBACK_TEXT = "Groq is unavailable right now. The app's own numbers are complete without it."
+# Default system prompt: used by scripts/name_clusters.py to name the state groups.
 SYSTEM_PROMPT = (
-    "You are an economist explaining US household debt data to a general audience. "
-    "Write in plain English, short sentences, at most 150 words. Use only the numbers "
-    "you are given and do not invent any. Do not use em dashes. When the question is "
-    "about one person's finances, end with: Not financial advice."
+    "You are an economist describing US household debt data for a general audience. "
+    "Write in plain English and short sentences. Use only the numbers you are given "
+    "and do not invent any. Do not use em dashes."
 )
 
 
@@ -32,7 +33,9 @@ PLAN_SYSTEM_PROMPT = (
     "Every number you need is in the facts. Copy numbers exactly as written and never "
     "calculate, round or invent one; text with any other number is thrown away. "
     "Use these markdown sections in this order: '### Your situation', '### The plan' "
-    "(the method, the order and why), '### This month' (the payment to each debt), "
+    "(name the method, then list the debts as a numbered list in exactly the order given, each "
+    "with its rate and when it is gone, then repeat how the order works as given, without adding "
+    "your own reasons), '### This month' (the payment to each debt), "
     "'### Three ways to pay' (write only this heading, nothing under it: the app adds the "
     "table), '### Watch out for'. At most 240 words. Do not use em dashes. "
     "End with: Not financial advice."
@@ -46,7 +49,9 @@ def build_plan_prompt(facts: dict[str, str]) -> str:
 
 def _clean(text: str) -> str:
     """Strip em dashes (house style) and surrounding whitespace."""
-    return text.replace(" — ", ", ").replace("—", ", ").strip()
+    # Em and en dashes as punctuation become commas; an en dash inside a range ("5–7") a hyphen.
+    text = text.replace(" — ", ", ").replace("—", ", ").replace(" – ", ", ").replace("–", "-")
+    return text.strip()
 
 
 def _format_stats(stats: dict) -> str:
@@ -124,7 +129,10 @@ def generate(
         text = _clean(resp.choices[0].message.content or "")
         if not text:
             raise RuntimeError("empty reply")
-    except Exception:
+    except Exception as exc:
+        # Log what went wrong, never the key: only the error type and Groq's status code.
+        log.warning("Groq call failed (%s%s); using the fallback.", type(exc).__name__,
+                    f", HTTP {exc.status_code}" if hasattr(exc, "status_code") else "")
         if cache_key and _cache_path(cache_key).exists():
             saved = json.loads(_cache_path(cache_key).read_text())
             return LLMResult(saved["text"], "cache")

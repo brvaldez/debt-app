@@ -4,8 +4,24 @@ import pandas as pd
 
 
 def to_quarterly(df: pd.DataFrame) -> pd.DataFrame:
-    """Average every column into quarter-start dates (2020-01-01 = 2020Q1)."""
-    return df.resample("QS").mean()
+    """Average every column into quarter-start dates (2020-01-01 = 2020Q1).
+
+    A monthly series whose newest quarter is still missing a month (October
+    only, say) gets no value for that quarter: one month is not a quarter.
+    Series that are quarterly to begin with are left alone.
+    """
+    out = df.resample("QS").mean()
+    counts = df.resample("QS").count()
+    for col in df.columns:
+        s = df[col].dropna()
+        if len(s) < 3:
+            continue
+        monthly = s.index.to_series().diff().median() < pd.Timedelta(days=45)
+        last = counts.index[counts[col] > 0][-1]
+        if monthly and counts.loc[last, col] < 3:
+            out.loc[last, col] = float("nan")
+    filled = out.dropna(how="all")
+    return out.loc[: filled.index[-1]] if len(filled) else out
 
 
 def missing_report(df: pd.DataFrame) -> pd.DataFrame:

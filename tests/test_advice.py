@@ -133,3 +133,38 @@ def test_write_plan_adds_three_ways_when_groq_skips_it(facts):
     res = write_plan(facts, client=FakeClient(reply=reply))
     assert three_ways(facts) in res.text
     assert res.text.index("### Three ways to pay") < res.text.index("### Watch out for")
+
+
+def test_pay_order_is_the_target_order():
+    # Avalanche targets the card first, but the 0% bill finishes first on its minimum.
+    debts = [Debt("Card", "Credit card", 4000, 25, 100), Debt("Medical", "Medical", 100, 0.0, 50)]
+    facts = plan_facts(compare(debts, budget=400), budget=400, situation={})
+    order = facts["pay in this order"]
+    assert order.index("Card") < order.index("Medical")
+    assert "first debt on the list" in facts["how the order works"]
+    assert facts["how the order works"][1:] in template_plan(facts)
+
+
+def test_small_counts_pass_only_when_bare(facts):
+    assert numbers_ok("You have 3 debts and 2 cards.", facts)
+    assert not numbers_ok("Pay $7 more.", facts)
+    assert not numbers_ok("That is a 7% rate.", facts)
+    assert numbers_ok("The last debt takes 2 years 7 months.", facts)  # supplied, as a time
+    assert not numbers_ok("You will be done in 8 months.", facts)
+    assert not numbers_ok("You will be done in 11 years.", facts)
+
+
+def test_digits_in_a_debt_name_are_not_supplied_numbers():
+    debts = [Debt("Card 9000", "Credit card", 1500, 29.9, 45), Debt("Car", "Auto loan", 14000, 7.5, 320)]
+    facts = plan_facts(compare(debts, budget=800), budget=800, situation={})
+    names = [d.name for d in debts]
+    assert numbers_ok("Start with Card 9000. Not financial advice.", facts, names)
+    assert not numbers_ok("You will save $9,000.", facts, names)
+    assert numbers_ok(template_plan(facts), facts, names)
+
+
+def test_write_plan_passes_names_to_the_check():
+    debts = [Debt("Card 9000", "Credit card", 1500, 29.9, 45)]
+    facts = plan_facts(compare(debts, budget=300), budget=300, situation={})
+    client = FakeClient(reply="You will save $9,000. Not financial advice.")
+    assert write_plan(facts, client=client, names=["Card 9000"]).source == "template"
