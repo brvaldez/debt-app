@@ -18,7 +18,8 @@ LABELS = {
 # Cluster 0 always has the highest card delinquency, so it gets the risk color.
 # Eight clearly different hues: k goes up to 8 and no two groups may look alike on the map.
 CLUSTER_COLORS = [COLORS[c] for c in ("risk", "accent", "primary", "teal", "violet", "slate")] + ["#46B5D8", "#8A5A3C"]
-# Federal student loan payments were paused and late loans went unreported in these snapshot years.
+# Missed federal student loan payments went unreported in these Q4 snapshots: the payment pause
+# (2020 to 2023), then the grace period that ran to September 2024.
 PAUSE_YEARS = range(2020, 2025)
 
 panel = data.get_state_panel()
@@ -52,9 +53,10 @@ X = state_features(panel, year)
 st.caption(f"{len(X)} places are grouped in {year}: states and DC"
            + (", plus Puerto Rico (PR)." if "PR" in X.index else ".")
            + (f" Left out for missing data: {', '.join(X.attrs['dropped'])}." if X.attrs["dropped"] else "")
-           + (f" In {year} federal student loan payments were paused and late loans were not reported, so the "
-              f"student loan late share ({us.loc[year, 'studentloan_delinq']:.1f}% nationally) says little about "
-              "borrowers that year." if year in PAUSE_YEARS else ""))
+           + (f" In {year} missed federal student loan payments were not reported to credit bureaus (the payment "
+              "pause, then a one-year grace period after payments resumed in late 2023), so the student loan "
+              f"late share ({us.loc[year, 'studentloan_delinq']:.1f}% nationally) says little about borrowers "
+              "that year." if year in PAUSE_YEARS else ""))
 
 labels, profiles = cluster_states(X, k)
 members = labels.groupby(labels).apply(lambda s: ", ".join(sorted(s.index)))
