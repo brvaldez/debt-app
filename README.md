@@ -1,135 +1,99 @@
-# Household debt: record high, real crisis?
+# US household debt, 2003 to 2026
 
-A Streamlit app that asks whether record US household debt is actually a problem. It answers four
-questions with public data, then lets you enter your own debts and get a payoff plan.
+A Streamlit app that explores US household debt with public data. It covers four questions, then lets
+you enter your own debts and compare payoff plans.
 
-Final project for Programming for Data Science (Applied Data Science MS, New College of Florida).
+Final project for Programming for Data Science, Applied Data Science MS, New College of Florida.
+Individual project by Bruno Valdez.
 
-| Page | Question | Method |
-|---|---|---|
-| Home | The story at a glance | Headline numbers and four summary charts |
-| 1. National trends | How heavy is the debt? | Debt in dollars vs. inflation-adjusted dollars, debt against income, share of income spent on payments |
-| 2. Falling behind | Are more people falling behind? | Delinquency by debt type, outlier flags, two card measures that disagree, correlations |
-| 3. What drives it | What moves with card delinquency? | OLS regression with Newey-West errors, a lag slider, and a robustness check on quarterly changes |
-| 4. State profiles | Which states are stretched? | K-Means on eight standardized features, elbow and silhouette diagnostics |
-| Where do you stand? | What should I do about my own debt? | Month-by-month payoff simulation, peer percentiles, LLM-written plan |
+| Page | What it shows |
+|---|---|
+| Home | Main numbers and four summary charts |
+| 1. National trends | Debt in dollars, after inflation and against income |
+| 2. Falling behind | Late payments by type of debt, outliers and correlations |
+| 3. What moves with it | A regression of card delinquency on rates, unemployment and payments / income |
+| 4. State profiles | K-Means groups of states, with a map |
+| Where do you stand? | Your payoff plans, a plan written by an LLM, and how you compare with your age group |
 
-## Run it
+**Built with:** Python, Streamlit, pandas, Plotly, statsmodels, scikit-learn and the Groq API.
 
-Python 3.13 was used. From the project folder:
+## Run the app
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-The app opens at http://localhost:8501. It reads saved data files, so it needs no API key and no
-network to show every chart. Two things use the internet when it is available:
-
-- The fonts (DM Sans, Manrope) load from Google Fonts. Offline, the browser falls back to a system font.
-- The written payoff plan on "Where do you stand?" calls Groq. Without a key or a connection, the app
-  shows a built-in template with the same numbers.
-
-## API keys
-
-Keys are optional for running the app and required only for the two scripts below.
+You need Python 3.13 and an internet connection. The data files are included.
 
 ```bash
+git clone https://github.com/brvaldez/debt-app.git
+cd debt-app
+python3.13 -m venv .venv         # Windows: py -3.13 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```
 
-Then fill in `.streamlit/secrets.toml`:
+Add your keys to `.streamlit/secrets.toml`, then start the app and open the URL it shows:
 
-- `FRED_API_KEY`: free from https://fred.stlouisfed.org/docs/api/api_key.html. Used by `scripts/fetch_data.py`.
-- `GROQ_API_KEY`: free from https://console.groq.com. Used for the written payoff plan and by
-  `scripts/name_clusters.py`.
+```bash
+python -m streamlit run app.py
+```
 
-`secrets.toml` is git-ignored. Never commit it.
+| Key | Used for | Get it at |
+|---|---|---|
+| `GROQ_API_KEY` | The written payoff plan and the state group names | https://console.groq.com |
+| `FRED_API_KEY` | Updating the data | https://fred.stlouisfed.org/docs/api/api_key.html |
+
+Git ignores `secrets.toml`. Never commit it.
 
 ## Data
 
-| Source | What the app uses | Period | How it gets here |
+| Source | Data | Format | Saved in |
 |---|---|---|---|
-| FRED API (St. Louis Fed) | 10 series: `TDSP`, `CDSP`, `DRCCLACBS`, `TERMCBCCALLNS`, `UNRATE`, `FEDFUNDS`, `CPIAUCSL`, `DSPI`, `POPTHM`, `REVOLSL` | Monthly or quarterly, through 2026 | `scripts/fetch_data.py` calls the API and saves one CSV per series in `data/raw/fred/` |
-| NY Fed Household Debt and Credit Report | Debt balance by type (Page 3 Data) and share of balance 90+ days late by type (Page 12 Data) | Quarterly, 2003Q1 to 2026Q2 | Direct download to `data/raw/nyfed/hhd_c_report_2026q2.xlsx` |
-| NY Fed state-level file | Debt per person with a credit report, and share 90+ days late, for each state | Q4 snapshot per year, 2003 to 2025 | Direct download to `data/raw/nyfed/area_report_by_year.xlsx` |
-| Survey of Consumer Finances 2025 (Federal Reserve Board) | Income, debt, card balance and late-payment fields for 4,360 households (21,800 rows: 5 implicates each) | 2025 | Downloaded, then trimmed to 14 columns in `data/processed/scf2025_trim.csv` |
+| [FRED API](https://fred.stlouisfed.org/docs/api/fred/series_observations.html), St. Louis Fed | 10 series, such as card rates, unemployment, income and prices | JSON, saved as one CSV per series | `data/raw/fred/` |
+| [NY Fed Household Debt and Credit](https://www.newyorkfed.org/microeconomics/hhdc), national | Debt and the share 90+ days late by type, quarterly, 2003Q1 to 2026Q2 | Excel | `data/raw/nyfed/` |
+| NY Fed Household Debt and Credit, by state | Debt per person and the share 90+ days late, Q4 of each year, 2003 to 2025 | Excel | `data/raw/nyfed/` |
+| [Survey of Consumer Finances](https://www.federalreserve.gov/econres/scfindex.htm) 2025 | Age, income, debts and late payments for 4,360 households | CSV in a ZIP, cut to 14 columns | `data/processed/` |
 
-The sources end at different dates, so each page footer states them separately.
+The files were downloaded on 2026-11-13. To update them, add your FRED key and run
+`python scripts/fetch_data.py`.
 
-To refresh everything:
+The FRED API returns a JSON list of observations, each with a `date` and `value`. The survey file has
+five rows per household, because missing answers are estimated five times. The app uses the survey
+weights, so each household counts once.
 
-```bash
-python scripts/fetch_data.py
-```
+## Methods
 
-The NY Fed national file name contains its quarter. To move to a newer report, change `NYFED_FILES` in
-`scripts/fetch_data.py` and `NYFED_NATIONAL` in `debtapp/data.py`.
+- **Cleaning:** monthly FRED series are averaged by quarter. Outliers (changes over 3 standard
+  deviations) are flagged, not deleted. Pages 1 and 2 show descriptive statistics, gaps and outliers.
+- **Correlation:** shown in levels and quarterly changes, because series that trend together can look
+  related.
+- **Regression:** OLS with Newey-West errors. With the default settings, R squared is 0.88 in levels but
+  0.26 on quarterly changes, so the model describes past movement and does not show cause.
+- **K-Means:** groups states on eight standardized measures of debt and late payments. In 2025, the
+  silhouette scores are 0.21 to 0.27, so the groups are not clearly separated.
+- **Payoff plans:** Python simulates avalanche, snowball, minimums only and $100 more a month, month by
+  month.
 
-Monthly FRED series are averaged to quarters. A quarter with fewer than three months of data is left
-blank instead of being reported from a partial average.
+## LLM
 
-## How the LLM is used
+The app uses `openai/gpt-oss-120b` through the Groq API. Python does all the calculations.
 
-1. **State group names (Question 4).** K-Means makes the groups. `scripts/name_clusters.py` asks Groq
-   once for a short label per group, for every data year and every k from 2 to 8, and saves the answers
-   in `data/llm_cache/`. The page reads those files and never calls Groq.
+1. **State group names:** `scripts/name_clusters.py` asks Groq to name each K-Means group and saves the
+   names in `data/llm_cache/`.
+2. **Payoff plan:** Groq writes the plan from the numbers Python calculates. The app checks every number
+   Groq writes. If one does not match, it asks again once, then shows a built-in template.
 
-   ```bash
-   python scripts/name_clusters.py
-   ```
+The app sends Groq your figures, age group, state and debt labels. It does not save what you enter.
 
-2. **Payoff plan ("Where do you stand?").** Python computes everything: both payoff methods, the
-   month each debt is gone, total interest, and the effect of paying $100 more. Groq only writes the
-   explanation from those numbers. Before the text is shown, the app checks every number in it against
-   the numbers it computed, by value and by unit (dollars, percent, time). A draft with any other number
-   is rejected and retried once; if that fails, the app shows its own template. The check covers numbers
-   only, not the wording around them, so the two plan cards above the text are the reference.
+## Code and tests
 
-Privacy: pressing the button sends the numbers you typed (no name) to Groq. Nothing you type is saved
-to disk.
+- `app.py` starts the app, and `views/` has one file per page.
+- `debtapp/` has the data loading, analysis, models and Groq code.
+- `scripts/` downloads the data and names the state groups.
 
-## Project layout
-
-```
-app.py                  entry point and page list
-views/                  one file per page
-debtapp/
-  config.py             paths, FRED series list, secret lookup
-  fred.py               FRED API client with CSV cache
-  nyfed.py, scf.py      loaders for the NY Fed and SCF files
-  data.py               cached loaders the pages call
-  cleaning.py           quarterly resampling, missing-value report, outlier flags
-  analysis.py           growth, peaks, indexing, inflation adjustment, correlations
-  regression.py         OLS with Newey-West errors, robustness checks
-  clustering.py         K-Means, elbow and silhouette, group history
-  plan.py               payoff simulation (avalanche, snowball, minimums only)
-  advice.py             facts for the plan, number check, template
-  llm.py                Groq client, prompts, saved answers
-  theme.py, ui.py       Plotly template and shared Streamlit components
-scripts/                fetch_data.py, name_clusters.py
-data/                   saved raw files, trimmed SCF extract, saved group names
-tests/                  pytest suite
-```
-
-## Tests
-
-```bash
-python -m pytest -q
-```
-
-The suite runs without network access or API keys. It covers the calculations (payoff simulation,
-percentiles, regression, clustering, cleaning), the number check on LLM text, the saved data files, and a
-smoke test of every page.
+Run the 132 tests with `python -m pytest -q`. They do not call FRED or Groq.
 
 ## Limits
 
-- The regression describes how series moved together. Its R squared in levels is inflated because the
-  series trend together; the page reports the fit on quarterly changes next to it.
-- The state groups are weakly separated (low silhouette scores for every k), so treat them as a
-  description, not a classification. The default of four groups is a judgment call.
-- The payoff simulation holds minimum payments fixed. Real card minimums shrink as the balance falls.
-- SCF card balances are balances carried after the last payment, which differs from a statement balance.
-- Educational project using public data. Not financial advice.
+- The regression and correlations show how series moved together, not cause.
+- Missed federal student loan payments were not reported from 2020Q2 to 2024Q4.
+- The payoff plans keep minimum payments and rates fixed.
+- This is an educational project, not financial advice.
