@@ -62,7 +62,7 @@ def get_scf() -> pd.DataFrame:
 
 
 def data_as_of() -> str:
-    """Latest period of each source, then the download date, for the page footers.
+    """Latest period of each source, then the download date.
 
     The sources end at different times, so each gets its own date:
     'Data through 2026Q2 (NY Fed national) · states Q4 2025 · SCF 2025 · downloaded 2026-11-13'.

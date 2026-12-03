@@ -4,7 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from debtapp import data, ui
+from debtapp import ui
 from debtapp.theme import register_template
 
 st.set_page_config(page_title="Household Debt", page_icon=":material/account_balance:", layout="wide")
@@ -27,5 +27,5 @@ pages = {
     ],
 }
 nav = st.navigation(pages)
-ui.sidebar_extras(data.data_as_of())
+ui.sidebar_extras()
 nav.run()

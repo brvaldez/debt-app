@@ -126,5 +126,4 @@ with ui.panel("Co-movement", "What moves together?", "Correlation between delinq
 
 ui.data_quality(late[list(TYPES)], TYPES)
 
-ui.data_status(data.data_as_of())
 ui.footer()

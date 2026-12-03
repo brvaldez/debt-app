@@ -56,9 +56,6 @@ ui.page_header(
     "List your debts and what you can pay each month. You get a payoff plan, a comparison with households "
     "in your age group (2025 Survey of Consumer Finances), and your state's card delinquency next to the US.",
 )
-ui.data_status(data.data_as_of())
-st.info(f"{ui.DISCLAIMER} Pressing the button sends your numbers (no name) to Groq to write your plan. "
-        "Nothing is saved.", icon=":material/info:")
 
 with st.form("profile"):
     st.markdown("**About you** (the defaults are a made-up example)")

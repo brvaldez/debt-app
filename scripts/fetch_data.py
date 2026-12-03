@@ -71,7 +71,7 @@ def fetch_scf() -> None:
 
 
 def write_fetch_info() -> None:
-    """Record the download date; the app shows it in every page footer."""
+    """Record the download date, which data.data_as_of() reads."""
     FETCH_INFO.write_text(json.dumps({"downloaded": date.today().isoformat()}) + "\n")
 
 

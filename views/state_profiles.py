@@ -154,5 +154,4 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
         "Features are standardized first."
     )
 
-ui.data_status(data.data_as_of())
 ui.footer()

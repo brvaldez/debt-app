@@ -137,5 +137,4 @@ st.caption(
     "(4 lags), which correct for each quarter looking a lot like the one before it."
 )
 
-ui.data_status(data.data_as_of())
 ui.footer()

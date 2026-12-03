@@ -4,7 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from debtapp import data, ui
-from debtapp.analysis import peak_and_now, record_status
+from debtapp.analysis import peak_and_now
 from debtapp.theme import COLORS
 
 DEBT_TYPES = {
@@ -27,19 +27,13 @@ tds = peak_and_now(fred["TDSP"])
 last_q = ui.quarter_label(total["now_date"])
 tds_from = fred["TDSP"].dropna().index[0].year  # the ratio's history starts here, so "peak" means since then
 
-# The headline follows the data: debt is only "at a record" in the quarter it sets one.
-status = record_status(debt["total"])
-headline = {"at": "Debt is at a record.", "near": "Debt is near a record.", "below": "Debt is below its record."}[status]
-opener = ("In dollars, Americans owe more than ever." if status == "at" else
-          f"In dollars, Americans owe ${total['now']:.2f} trillion, {100 - total['pct_of_peak']:.1f}% below the "
-          f"record set in {ui.quarter_label(total['peak_date'])}.")
 
 st.markdown(
     f"""<div class="hero"><div><span class="eyebrow">US household debt · final project</span>
-    <h1>{headline}<br>Is it a crisis?</h1>
-    <p>{opener} This app checks whether that is actually a problem: how heavy the
-    debt is relative to income, who is falling behind, what drives it, and which states feel it most.
-    Then you can see where you stand.</p></div>
+    <h1>US household debt,<br>{debt.index[0].year} to {debt.index[-1].year}</h1>
+    <p>Americans owe ${total['now']:.2f} trillion ({last_q}). This app looks at that debt from four
+    angles: how it compares with income and inflation, who falls behind on payments, what moves with card
+    delinquency, and how states compare. Then you can see where you stand.</p></div>
     <div class="release"><span>Latest data</span><strong>{last_q}</strong>
     <small>NY Fed · FRED · SCF 2025</small></div></div>""",
     unsafe_allow_html=True,
@@ -151,9 +145,9 @@ with st.container(key="banner"):
     text, link = st.columns([3, 1], vertical_alignment="center")
     text.markdown('<span class="eyebrow">Personal debt checkup</span><h3>Where do you stand?</h3>'
                   "<p>List your debts and monthly budget: get a payoff plan and see how you compare with "
-                  "households in your age group (2025 Survey of Consumer Finances). Nothing is saved.</p>", unsafe_allow_html=True)
+                  "households in your age group (2025 Survey of Consumer Finances). The app does not save what "
+                  "you enter.</p>", unsafe_allow_html=True)
     link.page_link("views/where_you_stand.py", label="Try it", icon=":material/arrow_forward:")
 
-ui.data_status(data.data_as_of())
 st.info(ui.DISCLAIMER, icon=":material/info:")
 ui.footer()

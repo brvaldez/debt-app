@@ -34,9 +34,6 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
   border-radius: .65rem; background: #17253E; }
 .sidebar-note b { display: block; color: #EEF3FB; font-size: .8rem; margin-bottom: .3rem; }
 .sidebar-note p { color: #8392A8; font-size: .72rem; line-height: 1.5; margin: 0; }
-.data-fresh { color: #8392A8; font-size: .7rem; padding: .3rem .2rem; }
-.data-fresh i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%;
-  background: #51B489; box-shadow: 0 0 0 3px rgba(81,180,137,.15); }
 
 /* Type */
 .eyebrow { color: #3A6DCA; font-size: .68rem; line-height: 1; font-weight: 800;
@@ -108,13 +105,12 @@ def inject_css() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-def sidebar_extras(as_of: str) -> None:
-    """Note and data-freshness line under the page list."""
+def sidebar_extras() -> None:
+    """Note under the page list."""
     with st.sidebar:
         st.markdown(
-            '<div class="sidebar-note"><b>Record high, real crisis?</b>'
-            "<p>Four questions answered with NY Fed, FRED and SCF 2025 data.</p></div>"
-            f'<div class="data-fresh"><i></i>{html.escape(as_of.split(" · ")[0])}</div>',
+            '<div class="sidebar-note"><b>US household debt, 2003 to 2026</b>'
+            "<p>Four questions answered with NY Fed, FRED and SCF 2025 data.</p></div>",
             unsafe_allow_html=True,
         )
 
@@ -178,11 +174,6 @@ def kpi(col, label: str, value: str, context: str | None = None,
         label, value, context, delta_color="off", delta_arrow="off", border=True, help=help,
         chart_data=None if spark is None else spark.dropna().tolist(), chart_type="area",
     )
-
-
-def data_status(as_of: str) -> None:
-    """Footer line saying how current the saved data is."""
-    st.caption(f":material/database: {as_of}. Refresh with `python scripts/fetch_data.py`.")
 
 
 def data_quality(df: pd.DataFrame, labels: dict[str, str] | None = None) -> None:

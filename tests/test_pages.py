@@ -118,8 +118,7 @@ def submit(at: AppTest, **values) -> AppTest:
 
 def test_personal_renders_form_only_until_submit():
     at = run_page("views/where_you_stand.py")
-    assert any("Not financial advice" in i.value for i in at.info)
-    assert any("sends your numbers" in i.value for i in at.info)
+    assert len(at.info) == 0  # no banner: the plan itself ends with "Not financial advice."
     assert not any("Your payoff plan" in m.value for m in at.markdown)
 
 
@@ -165,6 +164,6 @@ def test_analysis_pages_have_no_ai_summary(path):
     None, "views/national_trends.py", "views/falling_behind.py", "views/what_drives.py",
     "views/state_profiles.py", "views/where_you_stand.py",
 ])
-def test_every_page_shows_data_as_of(path):
+def test_no_page_shows_data_as_of_footer(path):
     at = run_page(path)
-    assert any("Data through 2026Q2" in c.value for c in at.caption)
+    assert not any("Refresh with" in c.value for c in at.caption)

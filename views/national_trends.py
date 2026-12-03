@@ -17,14 +17,11 @@ BASE = "2007-10-01"  # 2007Q4: the eve of the Great Recession, and the baseline 
 fred = data.get_fred()
 nominal = data.get_national_debt()
 
-# "At a record" only in the quarter the data sets one; otherwise say where it stands.
 status = record_status(nominal["total"])
 ui.page_header(
     "How heavy is the debt?",
     "Question 1 · National trends",
-    {"at": "Debt in dollars is at a record.", "near": "Debt in dollars is near its record.",
-     "below": "Debt in dollars is below its record."}[status]
-    + " Adjusted for inflation, or measured against income, it is lighter than in 2007.",
+    "Household debt three ways: in dollars of the day, in today's dollars, and against income.",
 )
 
 years = sorted({d.year for d in nominal.index})
@@ -139,5 +136,4 @@ ui.data_quality(
     {"total": "Total debt ($T)", "credit_card": "Card debt ($T)", "REVOLSL": "Revolving credit ($M)"},
 )
 
-ui.data_status(data.data_as_of())
 ui.footer()
