@@ -61,7 +61,7 @@ st.caption(f"{len(X)} places are grouped in {year}: states and DC"
 labels, profiles = cluster_states(X, k)
 members = labels.groupby(labels).apply(lambda s: ", ".join(sorted(s.index)))
 prompt_table = profiles.assign(example_states=members.map(lambda m: ", ".join(m.split(", ")[:6])))
-# Names are written ahead of time by scripts/name_clusters.py; the page never calls Groq.
+# Names are written by scripts/name_clusters.py and read from data/llm_cache/.
 named = llm.load_cached(f"q4_{year}_k{k}")
 names = llm.parse_cluster_names(named.text if named else "", k)
 group = labels.map(lambda c: f"{c}. {names[c]}")

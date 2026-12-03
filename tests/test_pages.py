@@ -1,4 +1,4 @@
-"""Smoke tests: every page renders offline without API keys."""
+"""Smoke tests: every page renders, with the API keys removed."""
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -7,7 +7,7 @@ from debtapp import data, llm
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch):
+def no_api_keys(monkeypatch):
     # No FRED or Groq calls from tests: pages must work from saved data.
     monkeypatch.setattr(llm, "get_secret", lambda name, default=None: default)
     data.get_fred.clear()

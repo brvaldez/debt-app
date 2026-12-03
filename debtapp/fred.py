@@ -1,4 +1,4 @@
-"""FRED API client with a CSV cache so the app works offline."""
+"""FRED API client that saves each series as a CSV."""
 
 from datetime import datetime
 from pathlib import Path

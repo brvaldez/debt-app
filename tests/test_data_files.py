@@ -1,4 +1,4 @@
-"""Checks on the committed data snapshots (no network)."""
+"""Checks on the committed data snapshots."""
 
 import pandas as pd
 

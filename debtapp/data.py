@@ -25,7 +25,7 @@ ONE_DAY = 86_400
 def get_fred() -> pd.DataFrame:
     """All FRED series, quarterly, from the CSVs saved by scripts/fetch_data.py.
 
-    No API key is passed, so load_fred never touches the network here.
+    No API key is passed, so load_fred reads the saved CSVs.
     """
     df, _ = load_fred(list(FRED_SERIES), None, RAW_DIR / "fred")
     return to_quarterly(df)
