@@ -145,8 +145,8 @@ with st.expander(":material/tune: How many groups? Elbow and silhouette"):
     alone = [s for c in profiles.index[profiles["n_states"] == 1] for s in labels.index[labels == c]]
     st.caption(
         f"The dotted line is the k you picked, not a result. Silhouette runs from -1 to 1 (higher means "
-        f"cleaner groups); in {year} every k scores between {lo:.2f} and {hi:.2f}, so no k is clearly best "
-        f"and states blend into each other. k={best} scores highest in {year}. With k={k} the groups hold "
+        f"cleaner groups, and near 0 means they overlap). In {year} the scores for k=2 to 8 run from "
+        f"{lo:.2f} to {hi:.2f}, and k={best} scores highest. With k={k} the groups hold "
         f"{', '.join(map(str, sizes))} places"
         + (f"; {' and '.join(alone)} sit{'s' if len(alone) == 1 else ''} alone, which marks an outlier rather "
            "than a pattern" if alone else "")

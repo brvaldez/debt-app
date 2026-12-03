@@ -104,6 +104,16 @@ def test_q4_reads_saved_names_without_calling_groq(monkeypatch):
     assert any("highest-delinquency group in" in m.value for m in at.markdown)
 
 
+def test_q4_silhouette_note_fits_a_year_with_a_clear_best_k():
+    # 2009 scores 0.46 at k=2 and at most 0.28 elsewhere, so "no k is clearly best" would be false.
+    at = run_page("views/state_profiles.py")
+    at.selectbox[0].set_value(2009).run()
+    assert not at.exception
+    note = next(c.value for c in at.caption if "Silhouette runs from" in c.value)
+    assert "k=2 scores highest" in note
+    assert "no k is clearly best" not in note
+
+
 def test_q4_k_slider_changes_clusters():
     at = run_page("views/state_profiles.py")
     at.slider[0].set_value(2).run()
@@ -123,6 +133,13 @@ def test_personal_renders_form_only_until_submit():
     at = run_page("views/where_you_stand.py")
     assert len(at.info) == 0  # no banner: the plan itself ends with "Not financial advice."
     assert not any("Your payoff plan" in m.value for m in at.markdown)
+
+
+def test_personal_always_shows_state_next_to_us():
+    # The page promises this comparison, so it must not depend on what Groq writes.
+    at = submit(run_page("views/where_you_stand.py"))
+    assert any("In FL, 14.9% of card balances were 90+ days late in Q4 2025, compared with 12.4% for the US."
+               in c.value for c in at.caption)
 
 
 def test_personal_one_press_builds_whole_plan():

@@ -1,8 +1,8 @@
 """Where do you stand? Your debts, a payoff plan, and how you compare.
 
 One press of the button computes both plans in Python (debtapp.plan) and asks
-Groq to write it up from those numbers (debtapp.advice). Nothing typed here
-is saved anywhere.
+Groq to write it up from those numbers (debtapp.advice). The app does not
+save what is typed here.
 """
 
 import numpy as np
@@ -140,7 +140,10 @@ if submitted:
              for n in no_rate]
     notes += [f"**{d.name}**: the ${d.minimum:,.0f} minimum is ${interest_only_gap(d):,.0f} short of one month's "
               f"interest, so on minimums alone this debt grows." for d in debts if interest_only_gap(d) > 0]
+    state_note = (f"In {state}, {srow['creditcard_delinq']:.1f}% of card balances were 90+ days late in "
+                  f"Q4 {latest}, compared with {urow['creditcard_delinq']:.1f}% for the US.")
     st.session_state["my_plan"] = {"comp": comp, "result": result, "group": group, "age_label": age_label,
+                                   "state_note": state_note,
                                    "dti": None if income <= 0 else total / income, "notes": notes}
 
 if "my_plan" not in st.session_state:
@@ -233,8 +236,9 @@ with right, ui.panel("Peers", "Debt-to-income vs. people your age", key="peers")
         st.plotly_chart(fig, width="stretch")
     st.caption(f"Peers are the {AGECL_LABELS[mine['group']].lower()} households in the 2025 Survey of Consumer "
                "Finances (4,360 households across all ages, weighted to the US). The survey has no state "
-               "field, so the state comparison in your plan uses NY Fed data instead. Its card figure is the "
+               "field, so the state comparison below uses NY Fed data instead. The survey's card figure is the "
                "balance left after the last payment: if you pay your card in full each month, compare with "
                "$0, not your statement balance.")
+    st.caption(mine["state_note"] + " Source: NY Fed.")
 
 ui.footer()
