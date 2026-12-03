@@ -19,7 +19,7 @@ pages = {
     "The analysis": [
         st.Page("views/national_trends.py", title="1. National trends", icon=":material/trending_up:"),
         st.Page("views/falling_behind.py", title="2. Falling behind", icon=":material/warning:"),
-        st.Page("views/what_drives.py", title="3. What drives it", icon=":material/insights:"),
+        st.Page("views/what_drives.py", title="3. What moves with it", icon=":material/insights:"),
         st.Page("views/state_profiles.py", title="4. State profiles", icon=":material/map:"),
     ],
     "Your turn": [

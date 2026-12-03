@@ -74,6 +74,9 @@ def test_q3_renders():
     assert len(at.metric) == 3
     assert len(at.dataframe) >= 1
     assert any("Correlation, not cause" in c.value for c in at.caption)
+    text = " ".join(m.value for m in at.markdown)
+    assert "Example, 2026Q2" in text and "The actual rate was" in text
+    assert any(c.value.startswith("delinquency (%) =") for c in at.code)
 
 
 def test_q3_no_predictors_warns():

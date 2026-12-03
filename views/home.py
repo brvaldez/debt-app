@@ -131,7 +131,7 @@ for col, num, page, icon, title, text in [
      "Dollars owed against the share of income going to payments."),
     (cols[1], "02", "views/falling_behind.py", ":material/warning:", "Are more people falling behind?",
      "Delinquency by debt type, and two measures that disagree."),
-    (cols[2], "03", "views/what_drives.py", ":material/insights:", "What drives delinquency?",
+    (cols[2], "03", "views/what_drives.py", ":material/insights:", "What moves with delinquency?",
      "A regression on interest rates, unemployment and payment burden."),
     (cols[3], "04", "views/state_profiles.py", ":material/map:", "Which states are stretched?",
      "K-Means groups the states by their debt and delinquency profile."),
