@@ -17,6 +17,9 @@ Individual project by Bruno Valdez.
 
 **Built with:** Python, Streamlit, pandas, Plotly, statsmodels, scikit-learn and the Groq API.
 
+**Report and slides:** [US household debt report.pdf](US%20household%20debt%20report.pdf) and
+[US household debt slides.pptx](US%20household%20debt%20slides.pptx).
+
 ## Run the app
 
 You need Python 3.13 and an internet connection. The data files are included.
